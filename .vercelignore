@@ -1,0 +1,7 @@
+.data/
+.env*
+.next/
+out/
+.vercel/
+.git/
+node_modules/
