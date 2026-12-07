@@ -26,19 +26,18 @@ A successful Devnet transfer stays on-chain. Booking records are specific to the
 
 The receiving wallet's public address is configured in `src/features/solana.ts`. Wallets sign transactions on the user's device. The site never ships the receiving wallet's private key and uses the existing SPL Token program.
 
-## Deploy on Cloudflare Pages
+## Deploy on Cloudflare Workers
 
-Production runs at https://danditrip.moaseoul.com/ as a Cloudflare Pages project connected to this repository. Pages serves the `out/` directory as a static site. It needs no database, runtime environment variables or server functions.
+Production runs at https://danditrip.moaseoul.com/ on the `danditrip` Cloudflare Worker, which serves the `out/` directory as static assets. It needs no database, runtime environment variables or server code. `wrangler.toml` sets the Worker name, the asset directory and the `danditrip.moaseoul.com` custom domain.
 
-Use these build settings for the Pages project:
+With Workers Builds connected to this repository, use these settings:
 
 | Setting | Value |
 | --- | --- |
-| Framework preset | Next.js (Static HTML Export) |
 | Build command | `npm run build` |
-| Build output directory | `out` |
+| Deploy command | `npx wrangler deploy` |
 | Node.js version | 22 (read from `.node-version`) |
 
-`wrangler.toml` sets the same output directory. Every push to the production branch triggers a new deployment, and other branches get preview URLs. To deploy from a local machine instead, run `npm run build` and then `npx wrangler pages deploy`.
+Every push to `main` then builds and deploys the site. To deploy from a local machine instead, run `npm run build` and then `npx wrangler deploy`.
 
 After deployment, open `/busan/`, follow a stay link, create a booking and reload to check that **My bookings** still lists it on that browser. For UI changes, see [the design system](DESIGN.md).
