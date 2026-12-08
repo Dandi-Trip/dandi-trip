@@ -13,9 +13,9 @@ const slides = [
     mobile: "/stays/busan-panorama-mobile.webp",
     credit: "panorama",
   },
-  // Portrait photos are shown whole; their sides fade into a blurred, mirrored backdrop of the same photo.
-  { desktop: "/stays/hero-gwangan-fireworks.webp", backdrop: "/stays/hero-gwangan-fireworks-backdrop.webp", credit: "generated" },
-  { desktop: "/stays/hero-haeundae-sunset.webp", backdrop: "/stays/hero-haeundae-sunset-backdrop.webp", credit: "generated" },
+  // Room photos widened to 21:9 with Higgsfield outpainting; served from the Higgsfield CDN.
+  { desktop: "https://d2ol7oe51mr4n9.cloudfront.net/user_36yB36hIBlJ6F3xGLM5jyNI4cpx/a59c60ed-4d4e-484e-a116-96f6edf8c15f.webp", credit: "generated" },
+  { desktop: "https://d2ol7oe51mr4n9.cloudfront.net/user_36yB36hIBlJ6F3xGLM5jyNI4cpx/f9075126-ef16-4a87-af18-8ec5599919a8.webp", credit: "generated" },
   { desktop: "/stays/haeundae.webp", credit: "generated" },
 ] as const;
 
@@ -118,25 +118,16 @@ export function HomeHeroCarousel() {
             className={`${styles.photo} ${index === activeSlide ? styles.active : ""}`}
             aria-hidden="true"
           >
-            {"backdrop" in slide ? (
-              <>
-                <Image src={slide.backdrop} alt="" fill sizes="100vw" loading="lazy" draggable={false} />
-                <Image src={slide.desktop} alt="" width={952} height={1269} sizes="40vw" className={styles.portrait} loading="lazy" draggable={false} />
-              </>
-            ) : (
-              <>
-                {"mobile" in slide && <source media="(max-width: 639px)" srcSet={slide.mobile} />}
-                <Image
-                  src={slide.desktop}
-                  alt=""
-                  fill
-                  sizes="100vw"
-                  priority={index === 0}
-                  loading={index === 0 ? "eager" : "lazy"}
-                  draggable={false}
-                />
-              </>
-            )}
+            {"mobile" in slide && <source media="(max-width: 639px)" srcSet={slide.mobile} />}
+            <Image
+              src={slide.desktop}
+              alt=""
+              fill
+              sizes="100vw"
+              priority={index === 0}
+              loading={index === 0 ? "eager" : "lazy"}
+              draggable={false}
+            />
           </picture>
         ))}
       </div>
