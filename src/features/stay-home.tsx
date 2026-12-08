@@ -39,7 +39,10 @@ export function StayHome() {
   return (
     <main>
       <section className="home-hero">
-        <Image src="/stays/busan-hero.webp" alt="" fill sizes="100vw" priority />
+        <picture className="home-hero-photo">
+          <source media="(max-width: 639px)" srcSet="/stays/busan-panorama-mobile.webp" />
+          <Image src="/stays/busan-panorama.webp" alt="" fill sizes="100vw" loading="eager" fetchPriority="high" />
+        </picture>
         <div className="home-hero-heading">
           <p><MapPin size={16} /> {text("대한민국 부산", "Busan, South Korea")}</p>
           <h1>{text("여행 숙소 검색·예약", "Find and book stays")} <span>{text("[부산부터 시작]", "[Starting in Busan]")}</span></h1>
@@ -91,6 +94,11 @@ export function StayHome() {
           </div>
         </section>
       </div>
+      <p className="wrap home-photo-credit">
+        <a href="https://visitbusan.net/archive/dataSearch/view.nm?dataSid=METADATA004935">
+          {text("배너 사진 · 부산광역시 권기학 · 공공누리 제1유형", "Banner photo · Busan Metropolitan City / Kwon Gi-hak · KOGL Type 1")}
+        </a>
+      </p>
     </main>
   );
 }
