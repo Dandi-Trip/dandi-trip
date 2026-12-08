@@ -39,7 +39,7 @@ export function StayHome() {
   return (
     <main>
       <section className="home-hero">
-        <Image src="/stays/busan.webp" alt="" fill sizes="100vw" priority />
+        <Image src="/stays/busan-hero.webp" alt="" fill sizes="100vw" priority />
         <div className="home-hero-heading">
           <p><MapPin size={16} /> {text("대한민국 부산", "Busan, South Korea")}</p>
           <h1>{text("여행 숙소 검색·예약", "Find and book stays")} <span>{text("[부산부터 시작]", "[Starting in Busan]")}</span></h1>

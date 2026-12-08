@@ -256,7 +256,7 @@
 .language-switch button + button { border-left: 1px solid var(--border); padding-left: .6rem; }
 .language-switch button[aria-pressed="true"] { color: var(--primary); font-weight: 750; text-decoration: underline; text-underline-offset: .22rem; }
 .home-hero { position: relative; isolation: isolate; display: grid; place-items: center; min-height: clamp(16rem, 30vw, 26rem); background: #143d43; color: #fff; }
-.home-hero img { z-index: -2; object-fit: cover; object-position: 50% 55%; }
+.home-hero img { z-index: -2; object-fit: cover; object-position: 50% 9%; }
 .home-hero::after { content: ""; position: absolute; inset: 0; z-index: -1; background: #09232c66; }
 .home-hero-heading { padding: 1.35rem; text-align: center; }
 .home-hero-heading p { display: flex; justify-content: center; align-items: center; gap: .35rem; font-weight: 650; }
