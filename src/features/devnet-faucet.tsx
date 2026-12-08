@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "./language";
+import { recentDevnetBlockhash, sendSignedDevnetTransaction } from "./solana";
 import { WalletMenu } from "./wallet-menu";
 import { useDevnetWallet } from "./wallet-session";
 
@@ -211,7 +212,7 @@ function FaucetForm() {
       const response = await fetch("/api/devnet/faucet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ address: recipient }),
+        body: JSON.stringify({ address: recipient, ...(await recentDevnetBlockhash()) }),
       });
       const result = await response.json().catch(() => null);
       if (response.status === 429) {
@@ -220,6 +221,7 @@ function FaucetForm() {
         setError(text("올바른 Solana 지갑 주소를 입력해 주세요.", "Enter a valid Solana wallet address."));
         inputRef.current?.focus();
       } else if (response.ok && typeof result?.signature === "string" && (typeof result.amount === "number" || typeof result.amount === "string")) {
+        if (typeof result.transaction === "string") await sendSignedDevnetTransaction(result.transaction);
         setReceipt({ signature: result.signature, amount: result.amount });
       } else {
         throw new Error("faucet unavailable");

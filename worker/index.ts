@@ -209,6 +209,24 @@ function payerAta(mint: PublicKey, owner: PublicKey) {
   return getAssociatedTokenAddressSync(mint, owner, false, TOKEN_2022_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID);
 }
 
+type Blockhash = { blockhash: string; lastValidBlockHeight: number };
+const RELAY_KEY = "relay-blockhash";
+const RELAY_FRESH_MS = 45_000;
+const BLOCKHASH_LIFETIME = 150;
+
+function parseBlockhash(value: Record<string, unknown> | undefined): Blockhash | undefined {
+  const blockhash = value?.blockhash;
+  const height = value?.lastValidBlockHeight;
+  if (typeof blockhash !== "string" || !BASE58_KEY.test(blockhash) || typeof height !== "number" ||
+    !Number.isSafeInteger(height) || height <= 0) return;
+  try {
+    if (bs58.decode(blockhash).length !== 32) return;
+  } catch {
+    return;
+  }
+  return { blockhash, lastValidBlockHeight: height };
+}
+
 async function rpc(env: Env) {
   const endpoint = env.DANDI_DEVNET_RPC_URL ?? DEVNET_RPC;
   let url: URL;
@@ -282,6 +300,9 @@ export class DevnetState {
       return json({ mint: settings.mint.toBase58(), recipient: settings.recipient.toBase58(), feePayer: settings.signer.publicKey.toBase58(), faucetAmount: FAUCET_AMOUNT });
     }
     if (!settings) return fail("devnet_service_not_configured", 503);
+    if (pathname === "/api/devnet/blockhash" && request.method === "POST") {
+      return await this.relayedBlockhash(await readJson(request), true) ? json({ ok: true }) : fail("invalid_blockhash", 400);
+    }
 
     if (pathname === "/api/devnet/faucet" && request.method === "POST") return this.faucet(request, settings);
     if (pathname === "/api/devnet/orders" && request.method === "POST") return this.createOrder(request, settings);
@@ -293,6 +314,21 @@ export class DevnetState {
     if (request.method === "GET") return json({ label: "Dandi Trip", icon: ICON });
     if (request.method === "POST") return this.createPayment(request, order, settings);
     return fail("method_not_allowed", 405);
+  }
+
+  // The free public Devnet RPCs block Cloudflare's egress. Without DANDI_DEVNET_RPC_URL the browser relays a recent
+  // blockhash, the Worker only signs, and the browser submits the signed transaction itself.
+  private async relayedBlockhash(body: Record<string, unknown> | undefined, suppliedOnly = false) {
+    const supplied = parseBlockhash(body);
+    if (supplied) {
+      await this.state.storage.put(RELAY_KEY, { ...supplied, at: Date.now() });
+      return supplied;
+    }
+    if (suppliedOnly) return;
+    const cached = await this.state.storage.get<Blockhash & { at: number }>(RELAY_KEY);
+    if (cached && Date.now() - cached.at < RELAY_FRESH_MS) {
+      return { blockhash: cached.blockhash, lastValidBlockHeight: cached.lastValidBlockHeight };
+    }
   }
 
   private async faucet(request: Request, settings: NonNullable<ReturnType<typeof configured>>) {
@@ -307,8 +343,12 @@ export class DevnetState {
     const claimKey = `faucet-claim:${date}:${recipient.toBase58()}`;
     const prior = await this.state.storage.get<FaucetClaim>(claimKey);
     if (prior?.state === "signed" && prior.signature && prior.transaction && prior.lastValidBlockHeight !== undefined) {
+      const connection = await rpc(this.env).catch(() => undefined);
+      if (!connection) {
+        return json({ signature: prior.signature, amount: FAUCET_AMOUNT, mint: settings.mint.toBase58(),
+          transaction: prior.transaction, lastValidBlockHeight: prior.lastValidBlockHeight });
+      }
       try {
-        const connection = await rpc(this.env);
         const [height, statuses] = await Promise.all([
           connection.getBlockHeight("confirmed"),
           connection.getSignatureStatuses([prior.signature], { searchTransactionHistory: true }),
@@ -348,10 +388,12 @@ export class DevnetState {
     let persisted = false;
     let allocatedBudget = !reservation.retrying;
     try {
-      const connection = await rpc(this.env);
+      const connection = await rpc(this.env).catch(() => undefined);
       const tokenAccount = payerAta(settings.mint, recipient);
       const treasury = payerAta(settings.mint, settings.signer.publicKey);
-      const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
+      const recent = connection ? await connection.getLatestBlockhash("confirmed") : await this.relayedBlockhash(body);
+      if (!recent) throw new Error("devnet_unavailable");
+      const { blockhash, lastValidBlockHeight } = recent;
       const transaction = new Transaction({ feePayer: settings.signer.publicKey, blockhash, lastValidBlockHeight });
       transaction.add(createAssociatedTokenAccountIdempotentInstruction(
         settings.signer.publicKey, tokenAccount, recipient, settings.mint, TOKEN_2022_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID,
@@ -373,6 +415,10 @@ export class DevnetState {
       if (!saved) return fail("faucet_claim_in_progress", 409);
       persisted = true;
       allocatedBudget = false;
+      if (!connection) {
+        return json({ signature, amount: FAUCET_AMOUNT, mint: settings.mint.toBase58(),
+          transaction: Buffer.from(raw).toString("base64"), lastValidBlockHeight });
+      }
       await connection.sendRawTransaction(raw, { skipPreflight: false, maxRetries: 2 });
       return json({ signature, amount: FAUCET_AMOUNT, mint: settings.mint.toBase58() });
     } catch {
@@ -395,6 +441,7 @@ export class DevnetState {
   private async createOrder(request: Request, settings: NonNullable<ReturnType<typeof configured>>) {
     const body = await readJson(request);
     if (!body) return fail("invalid_json", 400);
+    await this.relayedBlockhash(body, true);
     const amount = orderAmount(body.listingId, body.checkIn, body.checkOut, body.guests);
     const reference = parsePublicKey(body.reference, false);
     if (amount === undefined || !reference) return fail("invalid_order", 400);
@@ -452,13 +499,20 @@ export class DevnetState {
     if (Date.now() >= Date.parse(order.expiresAt)) return fail("order_expired", 409);
 
     const connection = await rpc(this.env).catch(() => undefined);
-    if (!connection) return fail("devnet_unavailable", 503);
-    const paid = await hasSuccessfulPayment(connection, order, settings.mint, settings.recipient).catch(() => undefined);
-    if (paid === undefined) return fail("devnet_unavailable", 503);
-    if (paid) return fail("payment_already_received", 409);
+    const relayed = connection ? undefined : await this.relayedBlockhash(body);
+    if (!connection && !relayed) return fail("devnet_unavailable", 503);
+    if (connection) {
+      const paid = await hasSuccessfulPayment(connection, order, settings.mint, settings.recipient).catch(() => undefined);
+      if (paid === undefined) return fail("devnet_unavailable", 503);
+      if (paid) return fail("payment_already_received", 409);
+    }
     const priorOrder = await this.state.storage.get<Order>(storageKey(order.id));
     if (priorOrder?.payer && priorOrder.payer !== account.toBase58()) return fail("order_already_claimed", 409);
-    if (priorOrder?.transaction && priorOrder.lastValidBlockHeight !== undefined && priorOrder.transactionSignature) {
+    if (priorOrder?.transaction && priorOrder.lastValidBlockHeight !== undefined && priorOrder.transactionSignature && relayed) {
+      if (priorOrder.lastValidBlockHeight > relayed.lastValidBlockHeight - BLOCKHASH_LIFETIME) {
+        return json({ transaction: priorOrder.transaction, message: "Pay Dandi Trip with Devnet DUSD. Network fees are sponsored." });
+      }
+    } else if (connection && priorOrder?.transaction && priorOrder.lastValidBlockHeight !== undefined && priorOrder.transactionSignature) {
       const result = await Promise.all([
         connection.getBlockHeight("confirmed"),
         connection.getSignatureStatuses([priorOrder.transactionSignature], { searchTransactionHistory: true }),
@@ -471,9 +525,11 @@ export class DevnetState {
       }
     }
     const source = payerAta(settings.mint, account);
-    const sourceBalance = await connection.getTokenAccountBalance(source).catch(() => undefined);
-    if (!sourceBalance || BigInt(sourceBalance.value.amount) < BigInt(Math.round(order.amount * 10 ** DECIMALS))) {
-      return fail("insufficient_token_balance", 422);
+    if (connection) {
+      const sourceBalance = await connection.getTokenAccountBalance(source).catch(() => undefined);
+      if (!sourceBalance || BigInt(sourceBalance.value.amount) < BigInt(Math.round(order.amount * 10 ** DECIMALS))) {
+        return fail("insufficient_token_balance", 422);
+      }
     }
     const observedSignature = priorOrder?.transactionSignature;
 
@@ -519,7 +575,7 @@ export class DevnetState {
     try {
       const destination = payerAta(settings.mint, settings.recipient);
       const reference = new PublicKey(order.reference);
-      const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
+      const { blockhash, lastValidBlockHeight } = connection ? await connection.getLatestBlockhash("confirmed") : relayed!;
       const transaction = new Transaction({ feePayer: settings.signer.publicKey, blockhash, lastValidBlockHeight });
       transaction.add(createAssociatedTokenAccountIdempotentInstruction(
         settings.signer.publicKey, destination, settings.recipient, settings.mint, TOKEN_2022_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID,

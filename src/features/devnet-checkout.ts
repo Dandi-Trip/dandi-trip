@@ -1,7 +1,7 @@
 import { PublicKey } from "@solana/web3.js";
 import { CheckoutError, ReservationError } from "./checkout-errors";
 import type { StaySelection } from "./checkout-service";
-import { USDC_MINT } from "./solana";
+import { recentDevnetBlockhash, USDC_MINT } from "./solana";
 
 export type SponsoredOrder = {
   id: string;
@@ -113,7 +113,7 @@ export async function createSponsoredOrder(selection: StaySelection, reference: 
   if (!isRecord(config) || !isPublicKey(config.mint) || config.mint === USDC_MINT ||
     !isPublicKey(config.recipient) || !isPublicKey(config.feePayer)) throw unavailablePaymentService();
 
-  const order = parseSponsoredOrder(await request("/orders", { ...selection, reference }));
+  const order = parseSponsoredOrder(await request("/orders", { ...selection, reference, ...(await recentDevnetBlockhash()) }));
   if (!order || order.mint !== config.mint || order.recipient !== config.recipient ||
     order.feePayer !== config.feePayer || order.amount !== amount || Date.parse(order.expiresAt) <= Date.now()) {
     throw new CheckoutError("Devnet 결제 주문의 정보를 확인할 수 없어요.", "We couldn't verify the Devnet payment order.");
@@ -122,7 +122,7 @@ export async function createSponsoredOrder(selection: StaySelection, reference: 
 }
 
 export async function getSponsoredTransaction(order: SponsoredOrder, account: string) {
-  const value = await request(`/pay/${order.id}`, { account });
+  const value = await request(`/pay/${order.id}`, { account, ...(await recentDevnetBlockhash()) });
   if (!isRecord(value) || typeof value.transaction !== "string" || value.transaction.length > 1_644 ||
     !/^[A-Za-z0-9+/]+={0,2}$/.test(value.transaction)) {
     throw new CheckoutError("수수료 대납 거래를 읽지 못했어요.", "We couldn't read the sponsored transaction.");
