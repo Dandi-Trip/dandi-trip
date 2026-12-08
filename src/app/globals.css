@@ -124,7 +124,7 @@
 .site-header { background: linear-gradient(180deg, var(--card), var(--background)); border-top: 2px solid var(--brand-sky); border-bottom: 1px solid var(--border); }
 .header-inner { min-height: 4.5rem; display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; }
 .brand { display: inline-flex; align-items: center; gap: .625rem; font-family: var(--brand-font); font-weight: 700; font-size: 1.3rem; letter-spacing: -.055em; white-space: nowrap; }
-.brand-icon { width: 2.25rem; height: 2.25rem; box-shadow: 0 3px 8px #0b335d2b; border-radius: .36rem; }
+.brand-icon { width: 2.75rem; height: 2.75rem; box-shadow: 0 3px 8px #0b335d2b; border-radius: 12%; overflow: hidden; }
 .brand-icon img { display: block; width: 100%; height: 100%; }
 .header-actions { display: flex; align-items: center; gap: .75rem; }
 .header-actions > [data-slot="button"] { border-color: var(--border); }
@@ -305,6 +305,10 @@
 .home-hero-photo { position: absolute; inset: 0; z-index: -2; }
 .home-hero-photo img { object-fit: cover; object-position: center 45%; }
 .home-hero::after { content: ""; position: absolute; inset: 0; z-index: -1; background: #09232c66; }
+.home-photo-info { position: absolute; top: .65rem; right: .65rem; z-index: 1; }
+.home-photo-info summary { display: grid; place-items: center; width: 2.125rem; height: 2.125rem; margin-left: auto; border: 1px solid #cbe6fa8f; border-radius: 50%; background: #0b1e36d9; color: #fff; list-style: none; cursor: pointer; }
+.home-photo-info summary::-webkit-details-marker { display: none; }
+.home-photo-info a { display: block; position: absolute; top: calc(100% + .35rem); right: 0; width: max-content; max-width: min(20rem, calc(100vw - 1.3rem)); padding: .6rem .75rem; border: var(--frame); background: var(--card); color: var(--primary); box-shadow: var(--frame-shadow); font-size: .8rem; text-decoration: underline; text-underline-offset: .2em; }
 .home-hero-heading { display: grid; justify-items: center; gap: .85rem; max-width: 100%; padding: 1.35rem; text-align: center; }
 .home-hero-heading p { display: flex; align-items: center; gap: .35rem; padding: .24rem .68rem; border: 1px solid var(--brand-sky); background: var(--foreground); font-family: var(--brand-font); font-size: .88rem; font-weight: 700; }
 .home-hero-heading h1 { padding: .22em .47em .28em; border: 1px solid #e8f6ff; background: linear-gradient(140deg, #f9fdffed, #cbe6fae6); color: var(--foreground); box-shadow: inset 0 1px 0 #fff, 0 6px 0 #7db6e8a8, 0 16px 32px #071d39a6; backdrop-filter: blur(8px); transform: rotate(-1.5deg); font-family: var(--heading-font); font-size: clamp(1.8rem, 4vw, 3.65rem); letter-spacing: var(--heading-tracking); font-weight: var(--heading-weight); line-height: 1.12; }
@@ -336,8 +340,6 @@
 .home-categories a { display: grid; border: var(--frame); background: var(--card); box-shadow: var(--frame-shadow); color: var(--foreground); }
 .home-type-photo { position: relative; aspect-ratio: 2.14; }
 .home-categories strong { padding: .5rem .65rem; border-top: 1px solid var(--border); }
-.home-photo-credit { color: var(--muted-foreground); font-size: .75rem; text-align: right; }
-.home-photo-credit a:hover { text-decoration: underline; }
 .site-footer { background: var(--background); border-top: 0; }
 .app-banner { padding-block: 1.5rem 2.25rem; }
 .app-banner img { display: block; width: 100%; height: auto; }
@@ -346,7 +348,7 @@
 @media (max-width: 639px) {
   .header-inner { gap: .3rem; }
   .brand { gap: .3rem; font-size: 1rem; }
-  .brand-icon { width: 1.75rem; height: 1.75rem; }
+  .brand-icon { width: 2.25rem; height: 2.25rem; }
   .language-switch button { font-size: .77rem; padding-inline: .15rem; }
   .language-switch button + button { padding-left: .3rem; }
   .header-actions { gap: .2rem; }
@@ -435,7 +437,7 @@
   .header-inner { gap: .25rem; }
   .wrap.header-inner { width: calc(100% - 1rem); }
   .brand { font-size: .9rem; gap: .23rem; }
-  .brand-icon { width: 1.45rem; height: 1.45rem; }
+  .brand-icon { width: 2rem; height: 2rem; }
   .language-switch { gap: .1rem; }
 }
 @media (max-width: 500px) {
