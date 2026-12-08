@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 const themes = [
-  { id: "ocean", name: "광안 바다", en: "Gwangalli Sea" },
-  { id: "sunset", name: "영도 노을", en: "Yeongdo Sunset" },
-  { id: "forest", name: "동백 숲", en: "Camellia Forest" },
+  { id: "ocean", name: "하늘빛", en: "Ice Blue" },
+  { id: "cobalt", name: "파도", en: "Cobalt Blue" },
+  { id: "navy", name: "네이비", en: "Deep Navy" },
 ] as const;
 type ThemeId = typeof themes[number]["id"];
 const themeKey = "pado-theme";
@@ -24,7 +24,10 @@ export function StayTheme() {
 
   useEffect(() => {
     try {
-      const stored = localStorage.getItem(themeKey);
+      let stored = localStorage.getItem(themeKey);
+      // Map saved selections from the earlier palette to the new blue variants.
+      if (stored === "sunset") stored = "cobalt";
+      if (stored === "forest") stored = "navy";
       if (isTheme(stored)) {
         setTheme(stored);
         document.documentElement.dataset.theme = stored;

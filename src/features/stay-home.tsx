@@ -64,7 +64,7 @@ export function StayHome() {
               {[1, 2, 3, 4].map((count) => <option key={count} value={count === 1 ? "" : count}>{text(`${count}명`, `${count} ${count === 1 ? "guest" : "guests"}`)}</option>)}
             </select><ChevronDown size={15} />
           </span></label>
-          <Button type="submit"><Search />{text("검색", "Search")}</Button>
+          <Button type="submit" variant="highlight"><Search />{text("검색", "Search")}</Button>
         </form>
         {error && <p className="search-error mt-2" role="alert">{text("체크인과 체크아웃 날짜를 순서대로 선택해 주세요.", "Select a check-in date and a later check-out date.")}</p>}
       </div>

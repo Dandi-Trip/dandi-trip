@@ -568,7 +568,7 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
             </label>
             {nights > 0 ? <BookingAmount total={listing.price * nights} nights={nights} nightly={listing.price} /> : <p className="text-sm text-muted-foreground">{text("체크인과 체크아웃 날짜를 선택해 주세요.", "Choose your check-in and check-out dates.")}</p>}
             {error ? <p role="alert" className="text-sm leading-relaxed text-destructive">{errorText(error, text)}</p> : null}
-            <Button type="submit" size="lg" disabled={submitting || !nights}>
+            <Button type="submit" size="lg" variant="highlight" disabled={submitting || !nights}>
               {submitting ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" /> : null}
               {submitting ? text("예약 준비 중", "Preparing your booking") : text("Devnet USDC 결제하기", "Pay with Devnet USDC")}
               {!submitting ? <ArrowRight aria-hidden="true" /> : null}
