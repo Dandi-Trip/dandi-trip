@@ -82,7 +82,7 @@ export function StayDetail({ listing, searchHref, initialPhoto, checkIn, checkOu
         <h1>{display.name}</h1>
         <div className="detail-facts">
           <span className="stay-rating" aria-label={text(`샘플 평점 ${listing.rating}`, `Sample rating ${listing.rating}`)}><Star size={19} fill="currentColor" /><strong>{listing.rating}</strong></span>
-          <span>{display.details}</span><span className="stay-price"><strong>{listing.price.toFixed(2)} USDC</strong> {text("/ 박", "/ night")}</span>
+          <span>{display.details}</span><span className="stay-price"><strong>{listing.price.toFixed(2)} DUSD</strong> {text("/ 박", "/ night")}</span>
         </div>
       </header>
 
@@ -126,8 +126,8 @@ export function StayDetail({ listing, searchHref, initialPhoto, checkIn, checkOu
               <div><dt>{text("숙소 유형", "Stay type")}</dt><dd>{display.categoryLabel}</dd></div>
               <div><dt>{text("공간", "Space")}</dt><dd>{display.details}</dd></div>
               <div><dt>{text("편의시설", "Amenities")}</dt><dd>{display.amenities.join(" · ")}</dd></div>
-              <div><dt>{text("1박 요금", "Nightly rate")}</dt><dd>{listing.price.toFixed(2)} USDC</dd></div>
-              <div><dt>{text("결제", "Payment")}</dt><dd>{text("Solana Devnet USDC · 브라우저 지갑 또는 Solana Pay QR", "Solana Devnet USDC · Browser wallet or Solana Pay QR")}</dd></div>
+              <div><dt>{text("1박 요금", "Nightly rate")}</dt><dd>{listing.price.toFixed(2)} DUSD</dd></div>
+              <div><dt>{text("결제", "Payment")}</dt><dd>{text("Solana Devnet DUSD · 브라우저 지갑 또는 Solana Pay QR", "Solana Devnet DUSD · Browser wallet or Solana Pay QR")}</dd></div>
             </dl>
           </section>
         </div>
@@ -135,7 +135,7 @@ export function StayDetail({ listing, searchHref, initialPhoto, checkIn, checkOu
         <aside className="detail-booking" id="reservation" aria-labelledby="reservation-title">
           <h2 className="sidebar-heading booking-heading" id="reservation-title"><CalendarDays size={17} /> {text("숙박 예약", "Book this stay")}</h2>
           <form className="sidebar-fields" onSubmit={checkAvailability}>
-            <span className="stay-price"><strong>{listing.price.toFixed(2)} USDC</strong> {text("/ 박", "/ night")}</span>
+            <span className="stay-price"><strong>{listing.price.toFixed(2)} DUSD</strong> {text("/ 박", "/ night")}</span>
             <StayCalendar today={today} checkIn={arrival} checkOut={departure} onSelect={selectDate} />
             <label className="sidebar-date"><span className="field-label">{text("체크인", "Check-in")}</span>
               <Input type="date" name="checkIn" required min={today} max="9999-12-30" value={arrival} onChange={(event) => {
@@ -154,7 +154,7 @@ export function StayDetail({ listing, searchHref, initialPhoto, checkIn, checkOu
             </label>
             {error && <p className="search-error" role="alert">{text("이 브라우저에서 이미 예약한 날짜예요. 다른 날짜를 선택해 주세요.", "These dates overlap a booking in this browser. Choose different dates.")}</p>}
             <Button type="submit" variant="highlight">{text("예약하기", "Book now")}</Button>
-            <p className="detail-payment-note">{text("Solana Devnet USDC 테스트 결제", "Solana Devnet USDC test payment")}</p>
+            <p className="detail-payment-note">{text("Solana Devnet DUSD 테스트 결제", "Solana Devnet DUSD test payment")}</p>
           </form>
         </aside>
       </div>

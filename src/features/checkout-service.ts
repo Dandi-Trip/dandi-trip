@@ -1,6 +1,7 @@
 import bs58 from "bs58";
-import { buildBrowserPayment, findBrowserPayment } from "./browser-payment";
+import { buildBrowserPayment, findBrowserPayment, verifySponsoredTransaction } from "./browser-payment";
 import { CheckoutError, ReservationError } from "./checkout-errors";
+import { createSponsoredOrder, DUSD_MAX_NIGHTS, getSponsoredTransaction, newOrderReference, parseSponsoredOrder, type SponsoredOrder } from "./devnet-checkout";
 import type { Language } from "./language";
 import { listings } from "./listings";
 import { DEMO_RECIPIENT, USDC_MINT } from "./solana";
@@ -26,12 +27,14 @@ export type Reservation = StaySelection & {
   status: "pending" | "confirmed" | "expired";
   signature?: string;
   paymentObserved?: boolean;
+  sponsored?: SponsoredOrder;
 };
 
-type Booking = StaySelection & { id: string; reference: string; units: number; createdAt: number };
+type Booking = StaySelection & { id: string; reference: string; units: number; createdAt: number; sponsored?: SponsoredOrder };
 type Evidence = { reference: string; signature: string; finalized: boolean };
 
 const BOOKING_KEY = "dandi-trip.booking.v1.";
+const ORDER_DRAFT_KEY = "dandi-trip.order-draft.v1";
 const EVIDENCE_KEY = "dandi-trip.evidence.v1.";
 const SUBMISSION_KEY = "dandi-trip.submission.v1.";
 const PAYMENT_EVENT = "dandi-trip-payment-progress";
@@ -47,6 +50,7 @@ const UNCERTAIN = "uncertain";
 
 const paying = new Set<string>();
 const attempted = new Map<string, string>();
+let bookingQueue: Promise<void> = Promise.resolve();
 
 function corruptRecord() {
   return new CheckoutError("이 브라우저에 저장된 예약 정보를 읽지 못했어요.", "We couldn't read the booking saved in this browser.");
@@ -94,12 +98,31 @@ function isBase58Bytes(value: unknown, bytes: number): value is string {
     BASE58.test(value) && bs58.decode(value).length === bytes;
 }
 
+function checkoutReference(selection: StaySelection, now: number) {
+  const { listingId, checkIn, checkOut, guests } = selection;
+  const stay = JSON.stringify([listingId, checkIn, checkOut, guests]);
+  const saved = readStorage(ORDER_DRAFT_KEY);
+  if (saved) {
+    try {
+      const { stay: previous, reference, createdAt } = parseRecord(saved);
+      if (previous === stay && isBase58Bytes(reference, 32) && typeof createdAt === "number" &&
+        createdAt <= now && now - createdAt < HOLD_MS) return reference;
+    } catch {
+      // An unreadable, unpaid draft can be replaced without changing any issued booking.
+    }
+  }
+  const reference = newOrderReference();
+  writeStorage(ORDER_DRAFT_KEY, JSON.stringify({ stay, reference, createdAt: now }));
+  return reference;
+}
+
 function getListing(id: unknown) {
   return listings.find((listing) => listing.id === id);
 }
 
 function decodeBooking(payload: string): Booking {
-  const { id, listingId, checkIn, checkOut, guests, reference, units, createdAt } = parseRecord(payload);
+  const { id, listingId, checkIn, checkOut, guests, reference, units, createdAt, sponsored: savedOrder } = parseRecord(payload);
+  const sponsored = parseSponsoredOrder(savedOrder);
   const listing = getListing(listingId);
   const arrival = dateValue(checkIn);
   const departure = dateValue(checkOut);
@@ -110,10 +133,11 @@ function decodeBooking(payload: string): Booking {
     !isBase58Bytes(reference, 32) || typeof units !== "number" || !Number.isSafeInteger(units) || units <= 0 ||
     typeof createdAt !== "number" || !Number.isSafeInteger(createdAt) ||
     createdAt < 0 || createdAt + HOLD_MS > 8_640_000_000_000_000 ||
-    arrival < Math.floor((createdAt + SEOUL_OFFSET_MS) / DAY_MS) * DAY_MS
+    arrival < Math.floor((createdAt + SEOUL_OFFSET_MS) / DAY_MS) * DAY_MS ||
+    (savedOrder !== undefined && (!sponsored || Date.parse(sponsored.createdAt) !== createdAt || sponsored.amount !== units / USDC_UNITS))
   ) throw corruptRecord();
 
-  return { id, listingId: listing.id, checkIn, checkOut, guests, reference, units, createdAt };
+  return { id, listingId: listing.id, checkIn, checkOut, guests, reference, units, createdAt, sponsored };
 }
 
 function readBooking(id: string) {
@@ -134,10 +158,10 @@ function readEvidence(id: string): Evidence | undefined {
 
 function bookingView(booking: Booking, now = Date.now()): Reservation {
   const { units, createdAt, ...stay } = booking;
-  const { id, reference } = stay;
+  const { id, reference, sponsored } = stay;
   const nights = (dateValue(booking.checkOut) - dateValue(booking.checkIn)) / DAY_MS;
   const total = units / USDC_UNITS;
-  const expiresAt = createdAt + HOLD_MS;
+  const expiresAt = sponsored ? Date.parse(sponsored.expiresAt) : createdAt + HOLD_MS;
   const evidence = readEvidence(id);
   if (evidence && evidence.reference !== reference) throw corruptRecord();
   const status = evidence?.finalized ? "confirmed" : now >= expiresAt + FINALITY_GRACE_MS ? "expired" : "pending";
@@ -149,8 +173,8 @@ function bookingView(booking: Booking, now = Date.now()): Reservation {
     ...stay,
     nights,
     total,
-    recipient: DEMO_RECIPIENT,
-    payUrl: `solana:${DEMO_RECIPIENT}?${payment}`,
+    recipient: sponsored?.recipient ?? DEMO_RECIPIENT,
+    payUrl: sponsored?.payUrl ?? `solana:${DEMO_RECIPIENT}?${payment}`,
     createdAt: new Date(createdAt).toISOString(),
     expiresAt: new Date(expiresAt).toISOString(),
     status,
@@ -209,36 +233,44 @@ function validateSelection(selection: StaySelection, now: number) {
   if (!(arrival >= today && departure > arrival)) {
     throw new ReservationError("체크인은 오늘부터 가능하며 체크아웃은 체크인 이후여야 해요.", "Check-in can be today or later, and check-out must follow check-in.", 400);
   }
-  const units = Math.round(listing.price * USDC_UNITS) * ((departure - arrival) / DAY_MS);
+  const nights = (departure - arrival) / DAY_MS;
+  if (nights > DUSD_MAX_NIGHTS) {
+    throw new ReservationError(`한 번에 최대 ${DUSD_MAX_NIGHTS}박을 예약할 수 있어요.`, `You can book up to ${DUSD_MAX_NIGHTS} nights at a time.`, 400);
+  }
+  const units = Math.round(listing.price * USDC_UNITS) * nights;
   if (!Number.isSafeInteger(units) || units <= 0) {
     throw new ReservationError("예약 금액을 계산할 수 없어요.", "We couldn't calculate the booking total.", 400);
   }
   return units;
 }
 
-async function withBookingLock<T>(action: () => T): Promise<T> {
+async function withBookingLock<T>(action: () => T | Promise<T>): Promise<T> {
   if (navigator.locks) return navigator.locks.request(BOOKING_LOCK, () => action());
-  return action();
+  const result = bookingQueue.then(action);
+  bookingQueue = result.then(() => {}, () => {});
+  return result;
 }
 
 export async function createReservation(selection: StaySelection, _language: Language) {
-  return withBookingLock(() => {
+  return withBookingLock(async () => {
     const now = Date.now();
     const units = validateSelection(selection, now);
     const { listingId, checkIn, checkOut, guests } = selection;
     const overlaps = overlappingBookings(checkIn, checkOut, now).filter((order) => order.listingId === listingId);
     const matching = overlaps.find((order) => order.status === "pending" && order.checkIn === checkIn && order.checkOut === checkOut && order.guests === guests);
-    if (matching && overlaps.length === 1) return matching;
+    if (matching?.sponsored && overlaps.length === 1) return matching;
     if (overlaps.length) {
       throw new ReservationError("이 브라우저에 날짜가 겹치는 예약이 있어요. 다른 날짜를 골라 주세요.", "This browser has a booking for overlapping dates. Choose different dates.", 409);
     }
 
     const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
-    const reference = bs58.encode(crypto.getRandomValues(new Uint8Array(32)));
-    const booking = { id, listingId, checkIn, checkOut, guests, reference, units, createdAt: now };
+    const reference = checkoutReference(selection, now);
+    const sponsored = await createSponsoredOrder(selection, reference, units / USDC_UNITS);
+    const booking = { id, listingId, checkIn, checkOut, guests, reference, units, createdAt: Date.parse(sponsored.createdAt), sponsored };
     writeStorage(BOOKING_KEY + id, JSON.stringify(booking));
+    storageOperation((storage) => storage.removeItem(ORDER_DRAFT_KEY));
     notifyPayment();
-    return bookingView(booking, now);
+    return bookingView(booking);
   });
 }
 
@@ -283,7 +315,8 @@ function assertPayable(order: Reservation) {
 export async function prepareWalletPayment(id: string, payer: string, language: Language) {
   const order = await getReservation(id, language);
   assertPayable(order);
-  const transaction = await buildBrowserPayment(order, payer);
+  const transaction = order.sponsored ? await getSponsoredTransaction(order.sponsored, payer) : await buildBrowserPayment(order, payer);
+  if (order.sponsored) verifySponsoredTransaction(order, payer, transaction);
   assertPayable(await getReservation(id, language));
   return transaction;
 }

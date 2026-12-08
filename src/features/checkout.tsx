@@ -24,12 +24,15 @@ import {
   saveSignature,
   type Reservation,
 } from "@/features/checkout-service";
+import { DUSD_MAX_NIGHTS } from "@/features/devnet-checkout";
 import { type Language, useLanguage } from "@/features/language";
 import { type Listing, listings, translateListing } from "@/features/listings";
 import {
   observePaymentWallets,
   type PaymentWallet,
   sendWalletPayment,
+  supportsWalletAccount,
+  supportsWalletPayment,
   WalletSubmissionUncertain,
 } from "@/features/wallet";
 import { useDevnetWallet } from "@/features/wallet-session";
@@ -53,9 +56,11 @@ const amountFormatter = new Intl.NumberFormat("en-US", { minimumFractionDigits: 
 const fieldClass = "flex min-w-0 flex-col gap-2 text-sm font-medium";
 const selectClass = "h-11 min-w-0 border border-input bg-background px-3 text-base outline-none focus-visible:ring-3 focus-visible:ring-ring/55 disabled:opacity-50";
 
-function nextDay(date: string) {
+function nextDay(date: string, days = 1) {
   const time = Date.parse(date);
-  return Number.isNaN(time) ? "" : new Date(time + 86_400_000).toISOString().slice(0, 10);
+  if (Number.isNaN(time)) return "";
+  const result = new Date(time + days * 86_400_000);
+  return result.getUTCFullYear() > 9999 ? "9999-12-31" : result.toISOString().slice(0, 10);
 }
 
 function nightsBetween(checkIn: string, checkOut: string) {
@@ -81,15 +86,15 @@ function bookingName(id: string, language: Language, text: Translate) {
   return listing ? translateListing(listing, language).name : text("숙소 예약", "Stay booking");
 }
 
-function amount(value: number) {
-  return `${amountFormatter.format(value)} USDC`;
+function amount(value: number, sponsored = true) {
+  return `${amountFormatter.format(value)} ${sponsored ? "DUSD" : "USDC"}`;
 }
 
 function locator(signature: string) {
   return `https://explorer.solana.com/tx/${encodeURIComponent(signature)}?cluster=devnet`;
 }
 
-function BookingAmount({ total, nights, nightly }: { total: number; nights: number; nightly?: number }) {
+function BookingAmount({ total, nights, nightly, sponsored = true }: { total: number; nights: number; nightly?: number; sponsored?: boolean }) {
   const { text } = useLanguage();
 
   return (
@@ -97,10 +102,10 @@ function BookingAmount({ total, nights, nightly }: { total: number; nights: numb
       <div className="grid gap-1">
         <span className="text-sm font-semibold">{text("결제 금액", "Payment total")}</span>
         <span className="text-xs text-muted-foreground">
-          {nightly !== undefined && `${amount(nightly)} × `}{text(`${nights}박`, `${nights} ${nights === 1 ? "night" : "nights"}`)}
+          {nightly !== undefined && `${amount(nightly, sponsored)} × `}{text(`${nights}박`, `${nights} ${nights === 1 ? "night" : "nights"}`)}
         </span>
       </div>
-      <strong className="text-xl font-semibold tracking-tight tabular-nums">{amount(total)}</strong>
+      <strong className="text-xl font-semibold tracking-tight tabular-nums">{amount(total, sponsored)}</strong>
     </div>
   );
 }
@@ -118,22 +123,26 @@ function StayPreview({ listing }: { listing: Listing }) {
   );
 }
 
-function NetworkHelp() {
+function NetworkHelp({ sponsored }: { sponsored: boolean }) {
   const { text } = useLanguage();
 
   return (
     <div className="flex gap-3 bg-secondary px-4 py-3 text-sm leading-relaxed">
       <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
       <div className="grid gap-2">
-        <p>{text("지갑을 Solana Devnet에 연결해 주세요. 테스트 USDC로 결제하며 네트워크 수수료에는 Devnet SOL이 필요해요.", "Connect your wallet to Solana Devnet. Pay with test USDC and use Devnet SOL for network fees.")}</p>
-        <div className="flex flex-wrap gap-x-4 gap-y-2 font-semibold text-primary">
+        {sponsored ? (
+          <p>{text("지갑을 Solana Devnet으로 전환해 주세요. DUSD 테스트 토큰으로 결제하며 네트워크 수수료는 단디트립이 부담해요. 토큰이 필요하면 상단의 DUSD 받기를 이용해 주세요.", "Switch your wallet to Solana Devnet. Pay with test DUSD and Dandi Trip covers the network fee. Use Get DUSD in the header if you need tokens.")}</p>
+        ) : (
+          <p>{text("기존 예약은 Devnet USDC로 결제하며 네트워크 수수료에 Devnet SOL이 필요해요.", "This existing booking uses Devnet USDC and requires Devnet SOL for network fees.")}</p>
+        )}
+        {!sponsored && <div className="flex flex-wrap gap-x-4 gap-y-2 font-semibold text-primary">
           <a className="inline-flex items-center gap-1 underline underline-offset-4" href="https://faucet.circle.com/?chain=SOL" target="_blank" rel="noreferrer">
             {text("테스트 USDC 받기", "Get test USDC")} <ExternalLink className="size-3" aria-hidden="true" />
           </a>
           <a className="inline-flex items-center gap-1 underline underline-offset-4" href="https://faucet.solana.com/" target="_blank" rel="noreferrer">
             {text("테스트 SOL 받기", "Get test SOL")} <ExternalLink className="size-3" aria-hidden="true" />
           </a>
-        </div>
+        </div>}
       </div>
     </div>
   );
@@ -253,7 +262,9 @@ function QrPayment({ order }: { order: Reservation }) {
   return (
     <section className="grid justify-items-center gap-3 border border-border p-4 text-center">
       <h3 className="text-base font-semibold">Solana Pay QR</h3>
-      <p className="text-sm leading-relaxed text-muted-foreground">{text("Devnet으로 설정한 지갑 앱에서 QR을 스캔하고 한 번만 전송해 주세요.", "Scan the QR code with your wallet set to Devnet, then send the payment once.")}</p>
+      <p className="text-sm leading-relaxed text-muted-foreground">{order.sponsored
+        ? text("Devnet과 Solana Pay 거래 요청을 지원하는 지갑으로 QR을 스캔하고 한 번만 승인해 주세요.", "Scan with a wallet that supports Devnet and Solana Pay transaction requests, then approve once.")
+        : text("Devnet으로 설정한 지갑 앱에서 QR을 스캔하고 한 번만 전송해 주세요.", "Scan the QR code with your wallet set to Devnet, then send the payment once.")}</p>
       {currentQr && !currentQr.image ? <p role="status" className="text-sm">{text("QR을 표시하지 못했어요. 지갑 앱 열기로 계속할 수 있어요.", "We couldn't display the QR code. You can still open your wallet app.")}</p> : (
         <div className="grid size-44 place-items-center bg-white">
           {currentQr?.image ? <Image src={currentQr.image} alt={text("Solana Pay 결제 QR", "Solana Pay payment QR code")} width={176} height={176} unoptimized /> : <LoaderCircle className="size-5 text-black motion-safe:animate-spin" aria-label={text("QR 준비 중", "Preparing the QR code")} />}
@@ -279,8 +290,12 @@ function WalletPayment({ order, waiting, onUpdate, onSent, onRetry }: {
   const [step, setStep] = useState<"connecting" | "disconnecting" | "preparing" | "authorizing">();
   const [error, setError] = useState<unknown>();
   const busy = useRef(false);
-  const account = accounts.find((account) => account.address === address) ?? accounts[0];
-  const activeWallet = wallet && (!wallets || wallets.includes(wallet)) ? wallet : undefined;
+  const sponsored = Boolean(order.sponsored);
+  const compatibleWallets = wallets?.filter((candidate) => supportsWalletPayment(candidate, sponsored));
+  const compatibleAccounts = accounts.filter((account) => supportsWalletAccount(account, sponsored));
+  const account = compatibleAccounts.find((account) => account.address === address) ?? compatibleAccounts[0];
+  const activeWallet = wallet && supportsWalletPayment(wallet, sponsored) && (!wallets || wallets.includes(wallet)) ? wallet : undefined;
+  const total = amount(order.total, sponsored);
 
   useEffect(() => observePaymentWallets(setWallets), []);
 
@@ -322,12 +337,13 @@ function WalletPayment({ order, waiting, onUpdate, onSent, onRetry }: {
         if (Date.now() >= Date.parse(order.expiresAt)) return;
         setStep("authorizing");
         try {
-          const signature = await sendWalletPayment(activeWallet, account, transaction);
+          const signature = await sendWalletPayment(activeWallet, account, transaction, order.sponsored?.feePayer);
           saveSignature(order.id, signature);
           onSent();
         } catch (cause) {
           if (cause instanceof WalletSubmissionUncertain) {
-            markPaymentUncertain(order.id);
+            if (cause.signature) saveSignature(order.id, cause.signature);
+            else markPaymentUncertain(order.id);
             onSent();
             return;
           }
@@ -350,12 +366,12 @@ function WalletPayment({ order, waiting, onUpdate, onSent, onRetry }: {
     <section className="grid gap-3 border border-border p-4" aria-busy={step !== undefined}>
       <h3 className="text-base font-semibold">{text("브라우저 지갑", "Browser wallet")}</h3>
       {wallets === undefined ? <p role="status" className="text-sm text-muted-foreground">{text("연결할 수 있는 지갑을 찾고 있어요.", "Looking for available wallets.")}</p> : null}
-      {wallets?.length === 0 ? (
+      {compatibleWallets?.length === 0 ? (
         <p className="text-sm leading-relaxed text-muted-foreground">{text("사용 가능한 Solana 지갑 확장 프로그램이 없어요. 확장 프로그램을 설치하거나 Solana Pay QR을 이용해 주세요.", "No compatible Solana wallet extension was found. Install a wallet extension or use the Solana Pay QR code.")}</p>
       ) : null}
-      {wallets?.length && !activeWallet ? (
+      {compatibleWallets?.length && !activeWallet ? (
         <div className="grid gap-2">
-          {wallets.map((candidate) => (
+          {compatibleWallets.map((candidate) => (
             <Button key={candidate.name} variant="outline" className="justify-start" disabled={step !== undefined} onClick={() => { void changeWallet(candidate); }}>
               <Wallet aria-hidden="true" /> {text(`${candidate.name} 연결`, `Connect ${candidate.name}`)}
             </Button>
@@ -372,7 +388,7 @@ function WalletPayment({ order, waiting, onUpdate, onSent, onRetry }: {
             <label className={fieldClass}>
               {text("결제 계정", "Payment account")}
               <select value={account.address} className={selectClass} disabled={step !== undefined} onChange={(event) => selectAddress(event.target.value)}>
-                {accounts.map(({ address, label }) => (
+                {compatibleAccounts.map(({ address, label }) => (
                   <option key={address} value={address}>{label ? `${label} · ` : ""}{address.slice(0, 6)}…{address.slice(-6)}</option>
                 ))}
               </select>
@@ -380,7 +396,7 @@ function WalletPayment({ order, waiting, onUpdate, onSent, onRetry }: {
           ) : <p className="text-sm text-muted-foreground">{text("지갑에 활성화된 Devnet 계정이 없어요. 지갑을 다시 연결해 주세요.", "Your wallet has no active Devnet account. Reconnect your wallet to continue.")}</p>}
           <Button disabled={step !== undefined || !account || waiting} onClick={() => { void pay(); }}>
             {step === "preparing" || step === "authorizing" ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" /> : <Wallet aria-hidden="true" />}
-            {step === "preparing" ? text("결제 준비 중", "Preparing payment") : step === "authorizing" ? text("지갑에서 승인해 주세요", "Approve in your wallet") : text(`${amount(order.total)} 결제`, `Pay ${amount(order.total)}`)}
+            {step === "preparing" ? text("결제 준비 중", "Preparing payment") : step === "authorizing" ? text("지갑에서 승인해 주세요", "Approve in your wallet") : text(`${total} 결제`, `Pay ${total}`)}
           </Button>
         </>
       ) : null}
@@ -448,7 +464,7 @@ function PaymentPanel({ order, onUpdate, onClose }: { order: Reservation; onUpda
         <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <CalendarDays className="size-4" aria-hidden="true" /> {stayDates(order, language)} <span>· {guestCount(order.guests, text)}</span>
         </p>
-        <BookingAmount total={order.total} nights={order.nights} />
+        <BookingAmount total={order.total} nights={order.nights} sponsored={Boolean(order.sponsored)} />
       </div>
 
       <div className="grid gap-1" aria-live="polite" aria-atomic="true">
@@ -474,7 +490,7 @@ function PaymentPanel({ order, onUpdate, onClose }: { order: Reservation; onUpda
           <ArrowLeft aria-hidden="true" /> {text("결제 방법", "Payment methods")}
         </Button>
       )}
-      {showMethods ? <NetworkHelp /> : null}
+      {showMethods ? <NetworkHelp sponsored={Boolean(order.sponsored)} /> : null}
 
       {paidSignature ? (
         <a className="inline-flex items-center gap-2 justify-self-start text-sm font-semibold text-primary underline underline-offset-4" href={locator(paidSignature)} target="_blank" rel="noreferrer">
@@ -512,6 +528,7 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
   const [order, setOrder] = useState<Reservation>();
   const sending = useRef(false);
   const nights = nightsBetween(arrival, departure);
+  const canBook = nights > 0 && nights <= DUSD_MAX_NIGHTS;
 
   const updateOrder = useCallback((next: Reservation) => {
     setOrder((current) => current?.status === "pending" ? { ...next, paymentObserved: current.paymentObserved || next.paymentObserved } : current);
@@ -519,7 +536,7 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (sending.current || !nights) return;
+    if (sending.current || !canBook) return;
     sending.current = true;
     setSubmitting(true);
     setError(undefined);
@@ -539,7 +556,7 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{order ? (order.status === "pending" ? text("Devnet USDC 결제", "Devnet USDC payment") : text(...STATUS[order.status])) : text("예약 정보", "Booking details")}</DialogTitle>
+          <DialogTitle>{order ? (order.status === "pending" ? text("Devnet 결제", "Devnet payment") : text(...STATUS[order.status])) : text("예약 정보", "Booking details")}</DialogTitle>
           <DialogDescription>{order ? displayListing.name : text("일정과 인원을 확인해 주세요. 데모 예약은 이 브라우저에만 저장돼요.", "Review your dates and guest count. Demo bookings are saved only in this browser.")}</DialogDescription>
         </DialogHeader>
 
@@ -557,7 +574,7 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
               </label>
               <label className={fieldClass}>
                 {text("체크아웃", "Check-out")}
-                <Input type="date" name="checkOut" min={nextDay(arrival || today)} max="9999-12-31" required value={departure} disabled={submitting} onChange={(event) => setDeparture(event.target.value)} />
+                <Input type="date" name="checkOut" min={nextDay(arrival || today)} max={nextDay(arrival || today, DUSD_MAX_NIGHTS)} required value={departure} disabled={submitting} onChange={(event) => setDeparture(event.target.value)} />
               </label>
             </div>
             <label className={fieldClass}>
@@ -567,10 +584,11 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
               </select>
             </label>
             {nights > 0 ? <BookingAmount total={listing.price * nights} nights={nights} nightly={listing.price} /> : <p className="text-sm text-muted-foreground">{text("체크인과 체크아웃 날짜를 선택해 주세요.", "Choose your check-in and check-out dates.")}</p>}
+            {nights > DUSD_MAX_NIGHTS ? <p role="alert" className="text-sm text-destructive">{text(`한 번에 최대 ${DUSD_MAX_NIGHTS}박을 예약할 수 있어요.`, `You can book up to ${DUSD_MAX_NIGHTS} nights at a time.`)}</p> : null}
             {error ? <p role="alert" className="text-sm leading-relaxed text-destructive">{errorText(error, text)}</p> : null}
-            <Button type="submit" size="lg" variant="highlight" disabled={submitting || !nights}>
+            <Button type="submit" size="lg" variant="highlight" disabled={submitting || !canBook}>
               {submitting ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" /> : null}
-              {submitting ? text("예약 준비 중", "Preparing your booking") : text("Devnet USDC 결제하기", "Pay with Devnet USDC")}
+              {submitting ? text("예약 준비 중", "Preparing your booking") : text("Devnet DUSD 결제하기", "Pay with Devnet DUSD")}
               {!submitting ? <ArrowRight aria-hidden="true" /> : null}
             </Button>
           </form>
@@ -659,7 +677,7 @@ function BookingHistory({ onClose }: { onClose: () => void }) {
                   <span className="grid gap-1">
                     <span className="font-semibold">{bookingName(order.listingId, language, text)}</span>
                     <span className="text-sm text-muted-foreground">{stayDates(order, language)}</span>
-                    <span className="text-sm">{amount(order.total)}</span>
+                    <span className="text-sm">{amount(order.total, Boolean(order.sponsored))}</span>
                   </span>
                   <span className="flex shrink-0 items-center gap-2">
                     <span className="bg-secondary px-2 py-1 text-xs font-semibold text-primary">{order.status === "pending" && (order.paymentObserved || getSavedSignature(order.id)) ? text("결제 확인 중", "Checking payment") : text(...STATUS[order.status])}</span>

@@ -49,7 +49,7 @@ export function WalletMenu() {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{address ? text("Devnet 지갑", "Devnet wallet") : text("Devnet 지갑 연결", "Connect a Devnet wallet")}</DialogTitle>
-          <DialogDescription>{text("지갑에서 Solana Devnet을 활성화해 주세요. 결제는 테스트 USDC만 사용합니다.", "Enable Solana Devnet in your wallet. Payments use test USDC only.")}</DialogDescription>
+          <DialogDescription>{text("지갑에서 Solana Devnet을 활성화해 주세요. 결제는 테스트 DUSD만 사용합니다.", "Enable Solana Devnet in your wallet. Payments use test DUSD only.")}</DialogDescription>
         </DialogHeader>
         {address && wallet ? (
           <div className="grid gap-3">

@@ -3,6 +3,8 @@ node_modules/
 out/
 .data/
 .env*
+.dev.vars*
+.wrangler/
 *.tsbuildinfo
 next-env.d.ts
 .DS_Store
