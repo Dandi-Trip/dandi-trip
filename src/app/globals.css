@@ -363,7 +363,15 @@
   box-shadow: var(--frame-shadow);
 }
 .app-banner-copy { display: grid; align-content: center; justify-items: start; gap: .9rem; padding: clamp(1.4rem, 4.3vw, 3.65rem); }
-.app-banner-copy h2 { font-family: var(--heading-font); font-size: clamp(1.75rem, 3.5vw, 3.25rem); font-weight: var(--heading-weight); letter-spacing: var(--heading-tracking); line-height: 1.1; text-wrap: balance; }
+.app-banner-copy h2 {
+  font-family: var(--brand-font);
+  font-size: clamp(1.625rem, 2.9vw, 2.625rem);
+  font-weight: 700;
+  letter-spacing: -.035em;
+  line-height: 1.2;
+  word-break: keep-all;
+  text-wrap: balance;
+}
 .app-banner-copy h2::after { content: ""; display: block; width: 1.9rem; height: .2rem; margin-top: .55rem; background: var(--brand-yellow); }
 .app-banner-copy p { color: var(--muted-foreground); font-size: clamp(.9rem, 1.45vw, 1.1rem); text-wrap: pretty; }
 .app-banner-art { position: relative; align-self: stretch; aspect-ratio: 1.72; }
