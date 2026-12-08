@@ -89,7 +89,7 @@ Open **Workers & Pages → danditrip → Settings → Variables and Secrets**. A
 
 ## Try a Devnet payment
 
-1. Create a separate test buyer wallet and switch it to Devnet. The buyer can start with zero SOL. Open **Faucet** in the header and use the connected wallet, paste an address, scan a wallet address QR, or select a QR image.
+1. Create a separate test buyer wallet and switch it to Devnet. The buyer can start with zero SOL. On another device, open **Faucet → Show QR to claim on phone** and scan the QR with your phone camera. The link opens the faucet on the phone. Connect a wallet or paste its address, then select **Get DUSD**. The faucet also accepts wallet address QR images directly. Use a site address your phone can reach to scan across devices.
 2. Wait for the faucet transfer to confirm, then open a stay and choose dates. Use a Devnet Wallet Standard browser extension with `solana:signTransaction` support or a mobile wallet that supports Solana Pay transaction requests on Devnet. Use an HTTPS site reachable from the phone for mobile QR checkout.
 3. Approve the DUSD transfer. The Worker signs first as fee payer. The guest's wallet approves the token transfer. The browser checks the finalized Devnet transfer against the booking reference, Token-2022 mint, recipient, amount and fee payer.
 4. Open **My bookings** in the same browser to check the saved booking or open its public transaction in the Devnet explorer.
