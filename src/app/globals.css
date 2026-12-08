@@ -443,7 +443,7 @@
   .brand-wordmark { width: 5.5rem; }
   .language-switch { gap: .1rem; }
 }
-@media (max-width: 500px) {
+@media (max-width: 559px) {
   .header-inner { flex-wrap: wrap; padding-block: .4rem; }
   .header-actions { max-width: 100%; flex-wrap: wrap; }
 }
