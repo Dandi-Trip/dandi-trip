@@ -352,7 +352,23 @@
 .home-categories strong { padding: .5rem .65rem; border-top: 1px solid var(--border); }
 .site-footer { background: var(--background); border-top: 0; }
 .app-banner { padding-block: 1.5rem 2.25rem; }
-.app-banner img { display: block; width: 100%; height: auto; }
+.app-banner-panel {
+  --app-banner-ice: #edf7ff;
+  display: grid;
+  grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+  overflow: hidden;
+  border: var(--frame);
+  border-radius: .75rem;
+  background: linear-gradient(115deg, var(--card), var(--app-banner-ice) 42%);
+  box-shadow: var(--frame-shadow);
+}
+.app-banner-copy { display: grid; align-content: center; justify-items: start; gap: .9rem; padding: clamp(1.4rem, 4.3vw, 3.65rem); }
+.app-banner-copy h2 { font-family: var(--heading-font); font-size: clamp(1.75rem, 3.5vw, 3.25rem); font-weight: var(--heading-weight); letter-spacing: var(--heading-tracking); line-height: 1.1; text-wrap: balance; }
+.app-banner-copy h2::after { content: ""; display: block; width: 1.9rem; height: .2rem; margin-top: .55rem; background: var(--brand-yellow); }
+.app-banner-copy p { color: var(--muted-foreground); font-size: clamp(.9rem, 1.45vw, 1.1rem); text-wrap: pretty; }
+.app-banner-art { position: relative; align-self: stretch; aspect-ratio: 1.72; }
+.app-banner-art img { object-fit: cover; }
+.app-banner-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--app-banner-ice), transparent 18%); }
 .footer-bar { background: var(--secondary); border-top: 1px solid var(--border); }
 .search-panel label > [data-slot="input"] { margin-top: .2rem; }
 @media (max-width: 639px) {
@@ -376,6 +392,11 @@
   .home-categories { gap: .38rem; }
   .home-categories strong { font-size: .8rem; padding: .38rem; }
   .app-banner { padding-block: .8rem 1.5rem; }
+  .app-banner-panel { grid-template-columns: minmax(0, 1fr); }
+  .app-banner-copy { gap: .6rem; padding-bottom: .9rem; }
+  .app-banner-art { aspect-ratio: 1.25; }
+  .app-banner-art img { object-position: right center; }
+  .app-banner-art::after { background: linear-gradient(180deg, var(--app-banner-ice), transparent 13%); }
 }
 
 .listing-booking { --booking-cell-height: 3rem; gap: .6rem; }
