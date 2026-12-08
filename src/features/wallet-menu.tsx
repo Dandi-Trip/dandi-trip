@@ -9,7 +9,7 @@ import { useLanguage } from "./language";
 import { observePaymentWallets, type PaymentWallet } from "./wallet";
 import { useDevnetWallet } from "./wallet-session";
 
-export function WalletMenu() {
+export function WalletMenu({ forFaucet = false }: { forFaucet?: boolean }) {
   const { language, text } = useLanguage();
   const { wallet, address, accounts, selectAddress, connect, disconnect } = useDevnetWallet();
   const [open, setOpen] = useState(false);
@@ -40,7 +40,7 @@ export function WalletMenu() {
   return (
     <Dialog open={open} onOpenChange={(next) => { setOpen(next); setError(undefined); }}>
       <DialogTrigger asChild>
-        <Button variant={address ? "secondary" : "outline"} size="sm" className="header-wallet" aria-label={address ? text("Devnet 지갑 관리", "Manage Devnet wallet") : text("지갑 연결", "Connect wallet")}>
+        <Button variant={address ? "secondary" : "outline"} size="sm" className={forFaucet ? undefined : "header-wallet"} aria-label={address ? text("Devnet 지갑 관리", "Manage Devnet wallet") : text("지갑 연결", "Connect wallet")}>
           <Wallet aria-hidden="true" />
           <span>{address ? `${address.slice(0, 4)}…${address.slice(-4)}` : text("지갑 연결", "Connect wallet")}</span>
           {address && <span className="header-wallet-network">Devnet</span>}
@@ -49,7 +49,9 @@ export function WalletMenu() {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{address ? text("Devnet 지갑", "Devnet wallet") : text("Devnet 지갑 연결", "Connect a Devnet wallet")}</DialogTitle>
-          <DialogDescription>{text("지갑에서 Solana Devnet을 활성화해 주세요. 결제는 테스트 DUSD만 사용합니다.", "Enable Solana Devnet in your wallet. Payments use test DUSD only.")}</DialogDescription>
+          <DialogDescription>{forFaucet
+            ? text("DUSD를 받을 지갑에서 Solana Devnet을 활성화해 주세요.", "Enable Solana Devnet in the wallet that will receive DUSD.")
+            : text("지갑에서 Solana Devnet을 활성화해 주세요. 결제는 테스트 DUSD만 사용합니다.", "Enable Solana Devnet in your wallet. Payments use test DUSD only.")}</DialogDescription>
         </DialogHeader>
         {address && wallet ? (
           <div className="grid gap-3">
@@ -68,7 +70,9 @@ export function WalletMenu() {
         ) : (
           <div className="grid gap-2">
             {!wallets && <p role="status">{text("지갑을 찾고 있어요.", "Looking for wallets.")}</p>}
-            {wallets?.length === 0 && <p className="text-sm">{text("연결 가능한 Solana 지갑 확장 프로그램이 없어요. 예약 화면의 Solana Pay QR도 이용할 수 있어요.", "No compatible Solana wallet extension was found. You can also use the Solana Pay QR at checkout.")}</p>}
+            {wallets?.length === 0 && <p className="text-sm">{forFaucet
+              ? text("지갑 앱에서 주소를 복사해 DUSD 받기 화면에 붙여넣을 수 있어요.", "Copy the address from your wallet app and paste it on the DUSD claim screen.")
+              : text("연결 가능한 Solana 지갑 확장 프로그램이 없어요. 예약 화면의 Solana Pay QR도 이용할 수 있어요.", "No compatible Solana wallet extension was found. You can also use the Solana Pay QR at checkout.")}</p>}
             {wallets?.map((candidate) => <Button key={candidate.name} variant="outline" className="justify-start" disabled={busy} onClick={() => { void changeConnection(() => connect(candidate)); }}><Wallet />{candidate.name}</Button>)}
           </div>
         )}

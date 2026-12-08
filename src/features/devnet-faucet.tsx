@@ -1,15 +1,48 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Camera, Droplets, ExternalLink, ImagePlus, Wallet } from "lucide-react";
+import { Camera, Droplets, ExternalLink, ImagePlus, QrCode, Wallet } from "lucide-react";
+import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "./language";
+import { WalletMenu } from "./wallet-menu";
 import { useDevnetWallet } from "./wallet-session";
 
 type FaucetReceipt = { signature: string; amount: number | string };
 type DecodeQr = typeof import("jsqr").default;
+const faucetParameter = "faucet";
+
+function FaucetClaimQr() {
+  const { text } = useLanguage();
+  const [link, setLink] = useState<string>();
+  const [image, setImage] = useState<string>();
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const url = new URL("/", window.location.origin);
+    url.searchParams.set(faucetParameter, "1");
+    const link = url.toString();
+    let active = true;
+    setLink(link);
+    void import("qrcode").then(({ default: qr }) => qr.toDataURL(link, { width: 256, margin: 4 })).then(
+      (url) => { if (active) setImage(url); },
+      () => { if (active) setFailed(true); },
+    );
+    return () => { active = false; };
+  }, []);
+
+  const localLink = link && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(link).hostname);
+  return <section className="grid justify-items-center gap-2 border border-border bg-muted p-4 text-center" id="faucet-claim-qr">
+    <p className="text-sm text-muted-foreground">{localLink
+      ? text("다른 기기에서 스캔하려면 휴대폰에서 접속 가능한 사이트 주소로 열어 주세요.", "For scanning from another device, open this page on a site your phone can reach.")
+      : text("휴대폰 카메라로 찍고 받을 지갑을 선택해 주세요.", "Scan with your phone camera, then choose the wallet that should receive the tokens.")}</p>
+    {image ? <Image src={image} alt={text("DUSD 받기 링크 QR", "QR code for the DUSD claim page")} width={144} height={144} unoptimized />
+      : <p role="status" className="text-sm">{failed ? text("아래 링크로 받을 수 있어요.", "You can use the link below.") : text("QR 준비 중…", "Preparing QR…")}</p>}
+    {link && <Button asChild variant="outline" size="sm"><a href={link}>{text("받기 링크 열기", "Open claim link")}</a></Button>}
+  </section>;
+}
 
 function walletAddress(value: string) {
   const candidate = value.trim().replace(/^solana:/i, "").split("?", 1)[0];
@@ -74,16 +107,47 @@ function FaucetCamera({ onAddress, onFailure }: { onAddress: (address: string) =
 
 export function DevnetFaucet() {
   const { text } = useLanguage();
-  return <Dialog>
+  const [open, setOpen] = useState(false);
+  const [fromClaimLink, setFromClaimLink] = useState(false);
+  const [showQr, setShowQr] = useState(false);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get(faucetParameter) === "1") {
+      setFromClaimLink(true);
+      setOpen(true);
+    }
+  }, []);
+
+  function changeOpen(next: boolean) {
+    setOpen(next);
+    if (next) return;
+    setShowQr(false);
+    if (fromClaimLink) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete(faucetParameter);
+      window.history.replaceState(null, "", url);
+      setFromClaimLink(false);
+    }
+  }
+
+  return <Dialog open={open} onOpenChange={changeOpen}>
     <DialogTrigger asChild>
       <Button variant="outline" size="sm" className="header-faucet gap-1.5 max-[500px]:px-2"><Droplets />Faucet</Button>
     </DialogTrigger>
     <DialogContent>
       <DialogHeader>
         <DialogTitle>{text("Devnet 토큰 받기", "Get Devnet tokens")}</DialogTitle>
-        <DialogDescription>{text("예약 결제에 쓸 DUSD 테스트 토큰을 받을 수 있어요.", "Get DUSD test tokens for a demo booking on Solana Devnet.")}</DialogDescription>
+        <DialogDescription>{fromClaimLink
+          ? text("받을 지갑을 연결하거나 주소를 붙여넣고 DUSD 받기를 눌러 주세요.", "Connect the receiving wallet or paste its address, then select Get DUSD.")
+          : text("예약 결제에 쓸 DUSD 테스트 토큰을 받을 수 있어요.", "Get DUSD test tokens for a demo booking on Solana Devnet.")}</DialogDescription>
       </DialogHeader>
       <FaucetForm />
+      {!fromClaimLink && <div className="grid gap-2 border-t border-border pt-3">
+        <Button variant="outline" size="sm" className="justify-self-start" aria-expanded={showQr} aria-controls={showQr ? "faucet-claim-qr" : undefined} onClick={() => setShowQr(!showQr)}>
+          <QrCode />{showQr ? text("받기 QR 닫기", "Hide claim QR") : text("휴대폰으로 받기 QR", "Show QR to claim on phone")}
+        </Button>
+        {showQr && <FaucetClaimQr />}
+      </div>}
     </DialogContent>
   </Dialog>;
 }
@@ -91,7 +155,8 @@ export function DevnetFaucet() {
 function FaucetForm() {
   const { text } = useLanguage();
   const { address: connectedAddress } = useDevnetWallet();
-  const [address, setAddress] = useState(connectedAddress);
+  const [enteredAddress, setAddress] = useState<string>();
+  const address = enteredAddress ?? connectedAddress;
   const [scanning, setScanning] = useState(false);
   const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -172,7 +237,8 @@ function FaucetForm() {
       <Input ref={inputRef} id="faucet-address" name="address" value={address} autoComplete="off" spellCheck={false} autoCapitalize="off" disabled={busy} aria-invalid={Boolean(error && !walletAddress(address))} onChange={(event) => selectAddress(event.target.value)} />
     </div>
     <div className="flex flex-wrap gap-2">
-      {connectedAddress && <Button variant="outline" size="sm" disabled={busy} onClick={() => selectAddress(connectedAddress)}><Wallet />{text("연결된 지갑 사용", "Use connected wallet")}</Button>}
+      {connectedAddress ? <Button variant="outline" size="sm" disabled={busy} onClick={() => selectAddress(connectedAddress)}><Wallet />{text("연결된 지갑 사용", "Use connected wallet")}</Button>
+        : <WalletMenu forFaucet />}
       <Button variant="outline" size="sm" disabled={busy || reading} aria-expanded={scanning} onClick={() => { setError(""); setScanning(!scanning); }}><Camera />{scanning ? text("카메라 끄기", "Stop camera") : text("지갑 QR 스캔", "Scan wallet QR")}</Button>
       <Button variant="outline" size="sm" disabled={busy || reading} onClick={() => uploadRef.current?.click()}><ImagePlus />{text("QR 이미지 선택", "Choose QR image")}</Button>
       <input ref={uploadRef} type="file" accept="image/*" hidden onChange={(event) => { void readImage(event.currentTarget.files?.[0]); event.currentTarget.value = ""; }} />
