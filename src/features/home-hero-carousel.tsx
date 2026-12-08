@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Info, Pause, Play } from "lucide-react";
+import { Info, Pause, Play } from "lucide-react";
 import Image from "next/image";
+import { Button } from "@/components/ui/button";
 import { useLanguage } from "./language";
 import styles from "./home-hero-carousel.module.css";
 
@@ -18,6 +19,7 @@ const slides = [
 ] as const;
 
 const swipeThreshold = 45;
+const slideNumber = (index: number) => String(index).padStart(2, "0");
 
 export function HomeHeroCarousel() {
   const { text } = useLanguage();
@@ -61,7 +63,7 @@ export function HomeHeroCarousel() {
     function onPointerDown(nativeEvent: Event) {
       if (!(nativeEvent instanceof PointerEvent)) return;
       const event = nativeEvent;
-      if (event.target instanceof Element && event.target.closest("button, summary")) return;
+      if (event.target instanceof Element && event.target.closest("button, summary, a")) return;
       if (event.pointerType === "mouse" && event.button !== 0) return;
       pointerStart.current = event.clientX;
       hero.setPointerCapture?.(event.pointerId);
@@ -130,6 +132,8 @@ export function HomeHeroCarousel() {
       </div>
       <div
         className={styles.controls}
+        role="group"
+        aria-label={text("배너 사진 선택", "Banner slide controls")}
         onPointerEnter={() => setHovered(true)}
         onPointerLeave={() => setHovered(false)}
         onFocusCapture={() => setFocused(true)}
@@ -137,20 +141,30 @@ export function HomeHeroCarousel() {
           if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
         }}
       >
-        <button
-          type="button"
-          aria-label={text("이전 사진", "Previous photo")}
-          onClick={() => moveBy(-1)}
-        ><ChevronLeft aria-hidden="true" /></button>
-        <button
-          type="button"
-          aria-label={text("다음 사진", "Next photo")}
-          onClick={() => moveBy(1)}
-        ><ChevronRight aria-hidden="true" /></button>
-        <button
-          type="button"
+        <div className={styles.track}>
+          {slides.map((slide, index) => (
+            <Button
+              key={slide.desktop}
+              variant="ghost"
+              size="icon"
+              className={styles.slideButton}
+              aria-label={text(`${index + 1}번 사진`, `Slide ${index + 1}`)}
+              aria-current={index === activeSlide ? "true" : undefined}
+              onClick={() => setActiveSlide(index)}
+            />
+          ))}
+          <span
+            aria-hidden="true"
+            className={styles.indicator}
+            style={{ width: `${100 / slides.length}%`, transform: `translateX(${activeSlide * 100}%)` }}
+          />
+        </div>
+        <span className={styles.count}>{slideNumber(activeSlide + 1)} / {slideNumber(slides.length)}</span>
+        <Button
+          variant="ghost"
+          size="icon"
+          className={styles.playback}
           aria-label={pauseLabel}
-          aria-pressed={pauseAutomatic}
           onClick={() => {
             if (reducedMotion && !motionOverride) {
               setMotionOverride(true);
@@ -159,8 +173,7 @@ export function HomeHeroCarousel() {
             }
             setPaused((value) => !value);
           }}
-        >{pauseAutomatic ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}</button>
-        <span className={styles.count} aria-label={text("전체 사진 수", "Total photos")}>{activeSlide + 1} / {slides.length}</span>
+        >{pauseAutomatic ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}</Button>
       </div>
       <details className="home-photo-info">
         <summary aria-label={text("배너 사진 출처", "Banner photo credit")} title={text("배너 사진 출처", "Banner photo credit")}>

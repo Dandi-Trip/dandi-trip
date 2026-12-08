@@ -11,7 +11,7 @@ npm ci
 npm run dev -- --hostname 127.0.0.1
 ```
 
-Open [the frontend on localhost](http://127.0.0.1:3000) to preview the UI. The home banner cycles through four Busan scenes every five seconds. Drag across the desktop banner or swipe horizontally on touch screens. The previous, next, and pause controls are on the banner. Reduced-motion preferences pause autoplay until you enable it.
+Open [the frontend on localhost](http://127.0.0.1:3000) to preview the UI. The home banner cycles through four Busan scenes every five seconds. Drag across the desktop banner, swipe horizontally on touch screens, or select a photo along the progress bar. The pause button sits beside the slide counter. Reduced-motion preferences pause autoplay until you enable it.
 
 To exercise the faucet and checkout, configure the [Worker settings](#configure-the-worker) and run the exported site through Wrangler.
 
