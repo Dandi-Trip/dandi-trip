@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { ChevronDown, MapPin, Search } from "lucide-react";
+import { ChevronDown, Search } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -42,10 +42,7 @@ export function StayHome() {
     <main>
       <section className={`home-hero ${carouselStyles.hero}`}>
         <HomeHeroCarousel />
-        <div className="home-hero-heading">
-          <p><MapPin size={16} /> {text("대한민국 부산", "Busan, South Korea")}</p>
-          <h1>{text("여행 숙소 검색·예약", "Find and book stays")} <span>{text("[부산부터 시작]", "[Starting in Busan]")}</span></h1>
-        </div>
+        <h1 className="sr-only">{text("부산 여행 숙소 검색·예약", "Find and book stays in Busan")}</h1>
       </section>
       <div className="wrap home-search-wrap">
         <form className="home-search" onSubmit={search} aria-label={text("숙소 검색", "Find stays")}>
