@@ -18,7 +18,7 @@ export function SiteHeader() {
       <div className="wrap header-inner">
         <Link className="brand" aria-label={text("Dandi Trip 홈", "Dandi Trip home")} href="/">
           <span className="brand-icon"><Image src="/icon.png" width={44} height={44} alt="" /></span>
-          <Image className="brand-wordmark" src="/brand/dandi-trip-wordmark.webp" width={512} height={133} alt="" loading="eager" />
+          <span className="brand-wordmark" aria-hidden="true" />
         </Link>
         <nav className="header-actions" aria-label={text("주 메뉴", "Main navigation")}>
           <Link href="/busan" className="browse-link">{text("숙소 둘러보기", "Browse stays")}</Link>
