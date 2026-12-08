@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { ChevronDown, Info, MapPin, Search } from "lucide-react";
+import { ChevronDown, MapPin, Search } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input";
 import { useLanguage } from "./language";
 import { listings, translateListing } from "./listings";
 import { offsetDay } from "./stay-calendar";
+import { HomeHeroCarousel } from "./home-hero-carousel";
+import carouselStyles from "./home-hero-carousel.module.css";
 
 function resultsHref(params: Record<string, string>) {
   return "/busan?" + new URLSearchParams(params);
@@ -38,19 +40,8 @@ export function StayHome() {
 
   return (
     <main>
-      <section className="home-hero">
-        <picture className="home-hero-photo">
-          <source media="(max-width: 639px)" srcSet="/stays/busan-panorama-mobile.webp" />
-          <Image src="/stays/busan-panorama.webp" alt="" fill sizes="100vw" loading="eager" fetchPriority="high" />
-        </picture>
-        <details className="home-photo-info">
-          <summary aria-label={text("배너 사진 출처", "Banner photo credit")} title={text("배너 사진 출처", "Banner photo credit")}>
-            <Info size={17} aria-hidden="true" />
-          </summary>
-          <a href="https://visitbusan.net/archive/dataSearch/view.nm?dataSid=METADATA004935">
-            {text("광안대교 야경 · 부산광역시 권기학(2019) · 공공누리 제1유형", "Gwangan Bridge at night · Busan Metropolitan City / Kwon Gi-hak (2019) · KOGL Type 1")}
-          </a>
-        </details>
+      <section className={`home-hero ${carouselStyles.hero}`}>
+        <HomeHeroCarousel />
         <div className="home-hero-heading">
           <p><MapPin size={16} /> {text("대한민국 부산", "Busan, South Korea")}</p>
           <h1>{text("여행 숙소 검색·예약", "Find and book stays")} <span>{text("[부산부터 시작]", "[Starting in Busan]")}</span></h1>

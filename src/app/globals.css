@@ -295,8 +295,6 @@
 .language-switch button + button { border-left: 1px solid var(--border); padding-left: .6rem; }
 .language-switch button[aria-pressed="true"] { color: var(--primary); font-weight: 750; text-decoration: underline; text-underline-offset: .22rem; }
 .home-hero { position: relative; isolation: isolate; display: grid; place-items: center; min-height: clamp(16rem, 30vw, 26rem); background: var(--foreground); color: #fff; }
-.home-hero-photo { position: absolute; inset: 0; z-index: -2; }
-.home-hero-photo img { object-fit: cover; object-position: center 45%; }
 .home-hero::after { content: ""; position: absolute; inset: 0; z-index: -1; background: #09232c66; }
 .home-photo-info { position: absolute; top: .65rem; right: .65rem; z-index: 1; }
 .home-photo-info summary { display: grid; place-items: center; width: 2.125rem; height: 2.125rem; margin-left: auto; border: 1px solid #cbe6fa8f; border-radius: 50%; background: #0b1e36d9; color: #fff; list-style: none; cursor: pointer; }
