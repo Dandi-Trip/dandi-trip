@@ -69,7 +69,7 @@ Keep the mint authority offline. The sponsor dispenses pre-minted DUSD from its 
 | `DANDI_DEVNET_MINT` | Public Token-2022 mint address |
 | `DANDI_DEVNET_RECIPIENT` | Public booking recipient wallet address |
 | `DANDI_DEVNET_SIGNER_KEY` | Worker Secret containing the sponsor's 64-byte Solana CLI keypair as a JSON array |
-| `DANDI_DEVNET_RPC_URL` | Optional HTTPS Devnet JSON-RPC endpoint. Store it as a Worker Secret when the URL includes an API credential. |
+| `DANDI_DEVNET_RPC_URL` | Optional HTTPS Devnet JSON-RPC endpoint. Store it as a Worker Secret when the URL includes an API credential. Without it the free public RPCs block Cloudflare's egress, so the browser relays a recent blockhash, the Worker only signs, and the browser submits the faucet transaction itself. |
 
 ### Local secrets
 

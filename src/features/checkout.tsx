@@ -25,6 +25,7 @@ import {
   type Reservation,
 } from "@/features/checkout-service";
 import { DUSD_MAX_NIGHTS } from "@/features/devnet-checkout";
+import { recentDevnetBlockhash } from "@/features/solana";
 import { type Language, useLanguage } from "@/features/language";
 import { type Listing, listings, translateListing } from "@/features/listings";
 import {
@@ -258,6 +259,16 @@ function QrPayment({ order }: { order: Reservation }) {
     );
     return () => { active = false; };
   }, [payUrl]);
+
+  // Keeps a fresh blockhash on the Worker so a wallet scanning this QR can still get a sponsored transaction.
+  useEffect(() => {
+    const relay = () => void recentDevnetBlockhash().then((recent) => recent.blockhash ? fetch("/api/devnet/blockhash", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(recent),
+    }) : undefined).catch(() => undefined);
+    relay();
+    const timer = window.setInterval(relay, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   return (
     <section className="grid justify-items-center gap-3 border border-border p-4 text-center">

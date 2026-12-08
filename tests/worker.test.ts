@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Keypair, PublicKey } from "@solana/web3.js";
+import { Keypair, PublicKey, Transaction } from "@solana/web3.js";
 import { DevnetState } from "../worker/index";
 
 class MemoryStorage {
@@ -125,4 +125,35 @@ test("faucet claims require a configured service and valid wallet", async () => 
   }));
   assert.equal(invalid.status, 400);
   assert.deepEqual(await invalid.json(), { error: "invalid_address" });
+});
+
+test("faucet signs with a browser-relayed blockhash when the Worker can't reach Devnet", async () => {
+  const signer = Keypair.generate();
+  const worker = new DevnetState({ storage: new MemoryStorage() }, {
+    ASSETS: { fetch: async () => new Response("static") },
+    DEVNET_STATE: {} as never,
+    DANDI_DEVNET_MINT: Keypair.generate().publicKey.toBase58(),
+    DANDI_DEVNET_RECIPIENT: Keypair.generate().publicKey.toBase58(),
+    DANDI_DEVNET_SIGNER_KEY: JSON.stringify(Array.from(signer.secretKey)),
+    DANDI_DEVNET_RPC_URL: "unreachable",
+  });
+  const claim = (body: object) => worker.fetch(new Request("https://danditrip.example/api/devnet/faucet", {
+    method: "POST", body: JSON.stringify({ address: Keypair.generate().publicKey.toBase58(), ...body }),
+  }));
+  assert.equal((await claim({})).status, 502);
+
+  const blockhash = Keypair.generate().publicKey.toBase58();
+  const response = await claim({ blockhash, lastValidBlockHeight: 1_000 });
+  assert.equal(response.status, 200);
+  const payload = await response.json() as { transaction: string; lastValidBlockHeight: number };
+  const transaction = Transaction.from(Buffer.from(payload.transaction, "base64"));
+  assert.equal(transaction.recentBlockhash, blockhash);
+  assert.ok(transaction.feePayer?.equals(signer.publicKey));
+  assert.ok(transaction.verifySignatures());
+  assert.equal(payload.lastValidBlockHeight, 1_000);
+
+  const relay = await worker.fetch(new Request("https://danditrip.example/api/devnet/blockhash", {
+    method: "POST", body: JSON.stringify({ blockhash: "bad" }),
+  }));
+  assert.equal(relay.status, 400);
 });
