@@ -13,8 +13,9 @@ const slides = [
     mobile: "/stays/busan-panorama-mobile.webp",
     credit: "panorama",
   },
-  { desktop: "/stays/hero-gwangan-fireworks.webp", mobile: "/stays/hero-gwangan-fireworks-mobile.webp", credit: "generated" },
-  { desktop: "/stays/hero-haeundae-sunset.webp", mobile: "/stays/hero-haeundae-sunset-mobile.webp", credit: "generated" },
+  // Portrait photos are shown whole; their sides fade into a blurred, mirrored backdrop of the same photo.
+  { desktop: "/stays/hero-gwangan-fireworks.webp", backdrop: "/stays/hero-gwangan-fireworks-backdrop.webp", credit: "generated" },
+  { desktop: "/stays/hero-haeundae-sunset.webp", backdrop: "/stays/hero-haeundae-sunset-backdrop.webp", credit: "generated" },
   { desktop: "/stays/haeundae.webp", credit: "generated" },
 ] as const;
 
@@ -117,16 +118,25 @@ export function HomeHeroCarousel() {
             className={`${styles.photo} ${index === activeSlide ? styles.active : ""}`}
             aria-hidden="true"
           >
-            {"mobile" in slide && <source media="(max-width: 639px)" srcSet={slide.mobile} />}
-            <Image
-              src={slide.desktop}
-              alt=""
-              fill
-              sizes="100vw"
-              priority={index === 0}
-              loading={index === 0 ? "eager" : "lazy"}
-              draggable={false}
-            />
+            {"backdrop" in slide ? (
+              <>
+                <Image src={slide.backdrop} alt="" fill sizes="100vw" loading="lazy" draggable={false} />
+                <Image src={slide.desktop} alt="" width={952} height={1269} sizes="40vw" className={styles.portrait} loading="lazy" draggable={false} />
+              </>
+            ) : (
+              <>
+                {"mobile" in slide && <source media="(max-width: 639px)" srcSet={slide.mobile} />}
+                <Image
+                  src={slide.desktop}
+                  alt=""
+                  fill
+                  sizes="100vw"
+                  priority={index === 0}
+                  loading={index === 0 ? "eager" : "lazy"}
+                  draggable={false}
+                />
+              </>
+            )}
           </picture>
         ))}
       </div>

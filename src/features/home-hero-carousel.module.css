@@ -39,6 +39,18 @@
   object-position: center 45%;
 }
 
+.photo img.portrait {
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  width: auto;
+  height: 100%;
+  transform: translateX(-50%);
+  object-fit: contain;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+
 .active {
   opacity: 1;
 }
