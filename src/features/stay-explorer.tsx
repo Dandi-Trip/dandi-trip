@@ -200,7 +200,7 @@ export function StayExplorer() {
                     {[1, 2, 3, 4].map((guests) => <option key={guests} value={guests}>{text(`${guests}명`, `${guests}`)}</option>)}
                   </select><ChevronDown size={15} /></span></label>
                   {formError && <p className="search-error" role="alert">{text("체크인과 체크아웃 날짜를 순서대로 선택해 주세요.", "Select a check-in date and a later check-out date.")}</p>}
-                  <Button className="search-submit w-full" type="submit"><Search />{text("숙소 찾기", "Find stays")}</Button>
+                  <Button className="search-submit w-full" type="submit" variant="highlight"><Search />{text("숙소 찾기", "Find stays")}</Button>
                 </div>
               </section>
             </form>
@@ -271,7 +271,7 @@ export function StayExplorer() {
                           return <Button key={date} variant="outline" size="sm" className="listing-date" data-weekend={day.getUTCDay() === 0 || day.getUTCDay() === 6 || undefined} aria-label={`${(language === "ko" ? dayTitle : englishDayTitle).format(day)} ${available ? text("1박 예약", "Book one night") : text("이 브라우저에 예약됨", "Booked in this browser")}`} disabled={!available} onClick={() => bookListing(listing, date)}>{compactDay.format(day)} ({(language === "ko" ? weekdayKo : weekdayEn).format(day)})</Button>;
                         })}
                       </div>
-                      <Button size="sm" className="book-button" aria-label={text(`${display.name} 바로 예약`, `Book ${display.name}`)} onClick={() => bookListing(listing)}>{text("예약하기", "Book")}</Button>
+                      <Button size="sm" variant="highlight" className="book-button" aria-label={text(`${display.name} 바로 예약`, `Book ${display.name}`)} onClick={() => bookListing(listing)}>{text("예약하기", "Book")}</Button>
                     </div>
                   </article>
                 ); })}

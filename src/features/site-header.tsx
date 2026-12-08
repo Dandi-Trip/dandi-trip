@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Ticket, Waves } from "lucide-react";
+import { Ticket } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { BookingsDialog } from "./checkout";
@@ -16,7 +17,7 @@ export function SiteHeader() {
     <header className="site-header">
       <div className="wrap header-inner">
         <Link className="brand" aria-label={text("Dandi Trip 홈", "Dandi Trip home")} href="/">
-          <span className="brand-icon"><Waves size={22} strokeWidth={1.9} /></span>
+          <span className="brand-icon"><Image src="/icon.svg" width={36} height={36} alt="" /></span>
           <span>Dandi Trip</span>
         </Link>
         <nav className="header-actions" aria-label={text("주 메뉴", "Main navigation")}>

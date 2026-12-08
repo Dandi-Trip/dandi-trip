@@ -153,7 +153,7 @@ export function StayDetail({ listing, searchHref, initialPhoto, checkIn, checkOu
               </select><ChevronDown size={15} /></span>
             </label>
             {error && <p className="search-error" role="alert">{text("이 브라우저에서 이미 예약한 날짜예요. 다른 날짜를 선택해 주세요.", "These dates overlap a booking in this browser. Choose different dates.")}</p>}
-            <Button type="submit">{text("예약하기", "Book now")}</Button>
+            <Button type="submit" variant="highlight">{text("예약하기", "Book now")}</Button>
             <p className="detail-payment-note">{text("Solana Devnet USDC 테스트 결제", "Solana Devnet USDC test payment")}</p>
           </form>
         </aside>
