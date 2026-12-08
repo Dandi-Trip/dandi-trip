@@ -14,7 +14,7 @@ export function SiteFooter() {
               <span className="brand-icon"><Image src="/icon.png" width={44} height={44} alt="" /></span>
               <span className="brand-wordmark" aria-hidden="true" />
             </div>
-            <h2 id="app-banner-heading">{text("부산 스테이, 한눈에", "Find your Busan stay")}</h2>
+            <h2 id="app-banner-heading">{text("다국어 지원 앱 설치하기", "Install the multilingual app")}</h2>
             <p>{text("한국어와 영어로 보는 모바일 앱 미리보기", "Mobile app preview in Korean and English")}</p>
           </div>
           <div className="app-banner-art">
