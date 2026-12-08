@@ -1,0 +1,6 @@
+{
+  "name": "Dandi Test USD",
+  "symbol": "DUSD",
+  "description": "A Token-2022 test currency for Dandi Trip demo bookings on Solana Devnet.",
+  "image": "https://danditrip.moaseoul.com/icon.png"
+}

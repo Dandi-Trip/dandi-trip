@@ -7,7 +7,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Dandi Trip",
-  description: "광안리, 영도, 해운대의 숙소를 둘러보고 Solana Devnet USDC로 테스트 예약하세요.",
+  description: "광안리, 영도, 해운대의 숙소를 둘러보고 Solana Devnet DUSD로 테스트 예약하세요.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

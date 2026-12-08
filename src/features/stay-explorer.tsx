@@ -213,7 +213,7 @@ export function StayExplorer() {
                 <h1 id="results-title" ref={resultsTitle} tabIndex={-1}>{applied.area ? text(`${applied.area.replace("부산 ", "")} 숙소`, `Stays in ${englishAreas[applied.area].split(",")[0]}`) : text("부산의 숙소", "Stays in Busan")}</h1>
                 <p>{text("광안리 · 영도 · 해운대", "Gwangalli · Yeongdo · Haeundae")}</p>
               </div>
-              <span className="banner-label">Solana Devnet USDC</span>
+              <span className="banner-label">Solana Devnet DUSD</span>
             </div>
             <div className="results-tools">
               <fieldset className="sort-buttons">
@@ -260,7 +260,7 @@ export function StayExplorer() {
                       </div>
                     </div>
                     <div className="listing-booking">
-                      <div className="stay-price listing-rate"><span>{text("1박 요금", "Nightly rate")}</span><strong>{listing.price.toFixed(2)} USDC</strong></div>
+                      <div className="stay-price listing-rate"><span>{text("1박 요금", "Nightly rate")}</span><strong>{listing.price.toFixed(2)} DUSD</strong></div>
                       <div className="listing-dates" aria-label={text(`${display.name} 이번 주 예약 가능 날짜`, `Available dates for ${display.name}`)}>
                         {Array.from({ length: 7 }, (_, index) => {
                           const result = calendar[index];

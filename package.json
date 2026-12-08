@@ -1,7 +1,7 @@
 {
   "name": "dandi-trip",
   "version": "1.0.0",
-  "description": "Busan lodging demo with Solana Devnet USDC checkout",
+  "description": "Busan lodging demo with Solana Devnet DUSD checkout",
   "main": "index.js",
   "scripts": {
     "test": "tsx --test tests/*.test.ts",
@@ -24,6 +24,7 @@
     "bs58": "^6.0.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "jsqr": "^1.4.0",
     "lucide-react": "^1.88.0",
     "next": "^15.5.29",
     "qrcode": "^1.5.4",
@@ -38,7 +39,8 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "tsx": "^4.23.15",
-    "typescript": "~5.9"
+    "typescript": "~5.9",
+    "wrangler": "^4.171.1"
   },
   "private": true,
   "overrides": {
