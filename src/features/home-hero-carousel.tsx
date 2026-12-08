@@ -13,8 +13,8 @@ const slides = [
     mobile: "/stays/busan-panorama-mobile.webp",
     credit: "panorama",
   },
-  { desktop: "/stays/gwangan.webp", credit: "generated" },
-  { desktop: "/stays/yeongdo.webp", credit: "generated" },
+  { desktop: "/stays/hero-gwangan-fireworks.webp", mobile: "/stays/hero-gwangan-fireworks-mobile.webp", credit: "generated" },
+  { desktop: "/stays/hero-haeundae-sunset.webp", mobile: "/stays/hero-haeundae-sunset-mobile.webp", credit: "generated" },
   { desktop: "/stays/haeundae.webp", credit: "generated" },
 ] as const;
 
