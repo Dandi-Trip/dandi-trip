@@ -1,119 +1,180 @@
-# Dandi Trip
+# 단디트립 (Dandi Trip)
 
-A Korean and English booking demo for three fictional stays in Busan. Next.js exports the frontend to `out/`. Cloudflare Workers handles the Devnet faucet and sponsored Solana Pay requests. Bookings and public receipts are stored in the current browser's `localStorage`. A Durable Object keeps payment requests and rate limits consistent across Worker instances.
+부산의 합법 숙소를 예약하고 스테이블코인으로 결제하는 서비스의 체험판이에요.
 
-## Run locally
+**👉 체험 사이트: [danditrip.moaseoul.com](https://danditrip.moaseoul.com)**
 
-Use Node.js 22.13 or later and install the pinned dependencies.
+> [!NOTE]
+> 모든 결제는 Solana **Devnet**(테스트 전용 네트워크)에서 이뤄져요. 테스트 토큰 **DUSD**만 쓰기 때문에 **실제 돈은 나가지 않아요.**
 
-```sh
-npm ci
-npm run dev -- --hostname 127.0.0.1
-```
+이 문서만 보고 순서대로 따라 하시면 숙소 예약과 결제까지 직접 해 보실 수 있어요.
 
-Open [the frontend on localhost](http://127.0.0.1:3000) to preview the UI. The home banner cycles through four Busan scenes every five seconds. Drag across the desktop banner, swipe horizontally on touch screens, or select a photo along the progress bar. The pause button sits beside the slide counter. Reduced-motion preferences pause autoplay until you enable it.
+## 한눈에 보기
 
-To exercise the faucet and checkout, configure the [Worker settings](#configure-the-worker) and run the exported site through Wrangler.
+| 순서 | 할 일 | 어디서 |
+| :---: | --- | --- |
+| 1 | Phantom 지갑 설치 | 크롬 |
+| 2 | 지갑을 테스트 모드(Devnet)로 바꾸기 | Phantom |
+| 3 | 사이트에 지갑 연결 | 단디트립 |
+| 4 | 무료 테스트 토큰(DUSD) 받기 | 단디트립 |
+| 5 | 숙소와 날짜 고르기 | 단디트립 |
+| 6 | 결제하기 | 단디트립 + Phantom |
+| 7 | 예약 확정 확인 | 단디트립 |
 
-```sh
-npm run build
-CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false npx wrangler dev --ip 127.0.0.1 --port 8787
-```
+**준비물:** PC와 크롬(Chrome) 브라우저. 1~2단계는 처음 한 번만 하면 돼요.
 
-Open [the Worker on localhost](http://127.0.0.1:8787). The same URL serves the homepage, API, and both payment paths. Once credentials are configured, the [local configuration endpoint](http://127.0.0.1:8787/api/devnet/config) shows the public mint, recipient, fee payer, and faucet amount. Restart Wrangler after editing `.dev.vars`.
+> [!TIP]
+> 아래 사진의 빨간 번호 ①②③이 누를 곳이에요. 사진에 보이는 지갑 주소와 예약 번호는 예시예요. 직접 해 보시면 다른 값이 나와요.
 
-If a public RPC rejects requests from local Workerd, run the loopback relay in a separate terminal and restart the local Worker with the relay URL. The relay listens only on the development machine and forwards the supported methods to Solana Devnet.
+---
 
-```sh
-node scripts/devnet-local-rpc.mjs
-```
+## 1단계. Phantom 지갑 설치하기
 
-```sh
-CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false npx wrangler dev --local --ip 127.0.0.1 --port 8787 \
-  --var DANDI_DEVNET_DEBUG:true --var DANDI_DEVNET_RPC_URL:http://127.0.0.1:8896
-```
+Phantom은 Solana에서 가장 많이 쓰는 지갑이에요. 크롬에 확장 프로그램으로 설치해요.
 
-## Configure the Devnet token
+1. 크롬에서 [phantom.com](https://phantom.com)에 들어가 크롬용 Phantom을 설치해요.
+2. 설치가 끝나면 Phantom 안내에 따라 **새 지갑을 만들어요.**
+3. 크롬 오른쪽 위 **퍼즐 모양 아이콘(확장 프로그램)** 을 누르고 Phantom 옆 **핀(📌)** 을 누르세요. Phantom 아이콘이 항상 보여서 찾기 쉬워요.
 
-DUSD is Dandi Trip's Devnet test token. It uses the standard SPL Token-2022 program with six decimals and the on-mint metadata extension. The site uses direct transfers to the booking recipient.
+> [!TIP]
+> 이번 체험에는 테스트 토큰만 쓰지만, 지갑을 만들 때 나오는 복구 문구는 다른 사람에게 보여 주지 마세요.
 
-The demo mint is `7i2L1n4jU3ydcbzQaQEiboB3JiN3F1yNpHHKXmowkJF4`. To issue a separate mint, follow the provisioning steps below. [View the demo mint on Devnet](https://explorer.solana.com/address/7i2L1n4jU3ydcbzQaQEiboB3JiN3F1yNpHHKXmowkJF4?cluster=devnet).
+## 2단계. 지갑을 테스트 모드(Devnet)로 바꾸기
 
-Install the [Solana CLI and SPL Token CLI](https://solana.com/developers/docs/references/spl-token-cli). Use separate Devnet keypairs for the mint authority and the sponsor. The sponsor needs test SOL for network fees and associated token account rent. Fund the mint authority with test SOL for provisioning. Define `DANDI_MINT_AUTHORITY_KEYPAIR` as the local path to the mint authority keypair and `DANDI_SPONSOR_ADDRESS` as the sponsor's public address.
+> [!IMPORTANT]
+> **가장 중요한 단계예요.** 단디트립은 테스트 네트워크(Devnet)에서만 결제를 받아요. 이 설정을 꼭 해 주세요.
 
-Create the mint using the explicit Devnet RPC and Token-2022 program. Set `DANDI_MINT_ADDRESS` to the public mint address printed by the first command.
+1. 크롬 오른쪽 위 **Phantom 아이콘**을 눌러 지갑을 열어요.
+2. 왼쪽 위 **프로필(동그란 아이콘)** 을 눌러요.
+3. **설정(Settings) → 개발자 설정(Developer Settings)** 으로 들어가요.
+4. **테스트넷 모드(Testnet Mode)** 를 켜요.
+5. 네트워크 목록에서 **Solana Devnet**을 골라요. 비슷한 이름의 *Solana Testnet*이 아니에요.
+6. Phantom 화면 위쪽에 테스트넷 모드라는 띠가 보이면 끝이에요.
 
-```sh
-dandi_rpc=https://api.devnet.solana.com
-dandi_token_program=TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb
-spl-token --url "$dandi_rpc" --program-id "$dandi_token_program" --fee-payer "$DANDI_MINT_AUTHORITY_KEYPAIR" --owner "$DANDI_MINT_AUTHORITY_KEYPAIR" \
-  create-token --decimals 6 --enable-metadata
+메뉴 이름은 Phantom 언어 설정에 따라 한국어나 영어로 보여요. 자세한 내용은 [Phantom 공식 안내](https://help.phantom.com/hc/en-us/articles/5997313271699)에서 볼 수 있어요.
 
-spl-token --url "$dandi_rpc" --program-id "$dandi_token_program" --fee-payer "$DANDI_MINT_AUTHORITY_KEYPAIR" --owner "$DANDI_MINT_AUTHORITY_KEYPAIR" \
-  initialize-metadata "$DANDI_MINT_ADDRESS" "Dandi Test USD" DUSD https://danditrip.moaseoul.com/brand/dandi-test-usd.json
+## 3단계. 사이트에 지갑 연결하기
 
-spl-token --url "$dandi_rpc" --program-id "$dandi_token_program" --fee-payer "$DANDI_MINT_AUTHORITY_KEYPAIR" --owner "$DANDI_MINT_AUTHORITY_KEYPAIR" \
-  create-account "$DANDI_MINT_ADDRESS"
-spl-token --url "$dandi_rpc" --program-id "$dandi_token_program" --fee-payer "$DANDI_MINT_AUTHORITY_KEYPAIR" --owner "$DANDI_MINT_AUTHORITY_KEYPAIR" \
-  mint "$DANDI_MINT_ADDRESS" 1000
-spl-token --url "$dandi_rpc" --program-id "$dandi_token_program" --fee-payer "$DANDI_MINT_AUTHORITY_KEYPAIR" --owner "$DANDI_MINT_AUTHORITY_KEYPAIR" \
-  transfer "$DANDI_MINT_ADDRESS" 1000 "$DANDI_SPONSOR_ADDRESS" --fund-recipient --allow-unfunded-recipient
-```
+[danditrip.moaseoul.com](https://danditrip.moaseoul.com)에 들어가면 화면 위쪽에 메뉴가 있어요.
 
-Keep the mint authority offline. The sponsor dispenses pre-minted DUSD from its Token-2022 associated token account. The sponsor also pays for checkout transaction fees and any missing merchant token account. Use a distinct recipient wallet for booking proceeds and monitor the sponsor's Devnet SOL and DUSD balances.
+![사이트 상단 메뉴: ① 지갑 연결 ② Faucet ③ 내 예약](docs/images/guide/01-header.jpg)
 
-## Configure the Worker
+| 번호 | 버튼 | 하는 일 |
+| :---: | --- | --- |
+| ① | 지갑 연결 | Phantom 지갑을 사이트에 연결해요 |
+| ② | Faucet | 무료 테스트 토큰(DUSD)을 받아요 |
+| ③ | 내 예약 | 예약한 내역과 영수증을 다시 봐요 |
 
-| Worker setting | Value |
+1. **① 지갑 연결**을 누르고, 뜨는 창에서 **Phantom**을 눌러요.
+
+   ![지갑 연결 창에서 Phantom 선택](docs/images/guide/02-wallet-connect.jpg)
+
+2. Phantom 창이 뜨면 **연결을 승인**해요.
+3. 연결이 끝나면 ① 버튼 자리에 지갑 주소 앞뒤 4글자와 **Devnet** 표시가 보여요.
+
+## 4단계. 무료 테스트 토큰(DUSD) 받기
+
+1. 위쪽 메뉴의 **Faucet**을 눌러요.
+2. **① 연결된 지갑 사용**을 누르면 내 지갑 주소가 자동으로 들어가요.
+3. **② DUSD 받기**를 눌러요.
+
+   ![Faucet 창: ① 연결된 지갑 사용 ② DUSD 받기](docs/images/guide/03-faucet.jpg)
+
+4. **"25 DUSD 전송을 제출했어요"** 라는 문구가 보이면 받기 완료예요. 창을 닫아 주세요.
+
+   ![25 DUSD 전송 완료 문구](docs/images/guide/04-faucet-done.jpg)
+
+> [!NOTE]
+> - 결제 수수료로 쓰이는 SOL은 **따로 받을 필요가 없어요.** 네트워크 수수료는 단디트립이 대신 내요.
+> - DUSD는 지갑 하나당 하루에 25 DUSD까지 받을 수 있어요. 하루는 매일 오전 9시(한국 시간)에 새로 시작돼요.
+
+## 5단계. 숙소와 날짜 고르기
+
+1. 위쪽 메뉴의 **숙소 둘러보기**를 누르고, 마음에 드는 숙소의 **① 이름**을 눌러요.
+
+   ![숙소 목록에서 숙소 이름 누르기](docs/images/guide/05-stay-list.jpg)
+
+2. 오른쪽 달력에서 **① 체크인 날짜**와 **② 체크아웃 날짜**를 차례로 누른 다음 **③ 예약하기**를 눌러요.
+
+   ![달력에서 ① 체크인 ② 체크아웃을 고르고 ③ 예약하기](docs/images/guide/06-dates.jpg)
+
+   예시 숙소는 1박에 1.80 DUSD예요. 받은 25 DUSD로 충분해요. 이 단계에서는 아직 결제되지 않아요.
+
+## 6단계. 결제하기
+
+1. **① 브라우저 지갑**이 선택돼 있고, 그 아래에 **Phantom**이 표시돼 있는지 확인해요.
+2. 오른쪽에서 총 금액을 확인하고 **② 확인 및 결제**를 눌러요. 게스트 수수료와 네트워크 수수료는 0이에요.
+
+   ![결제 화면: ① 브라우저 지갑 ② 확인 및 결제](docs/images/guide/07-checkout.jpg)
+
+3. 화면이 **"Phantom 창에서 결제를 승인해 주세요"** 로 바뀌어요. Phantom 창에서 금액을 확인하고 **승인**을 눌러요.
+
+   ![Phantom 승인을 기다리는 화면](docs/images/guide/08-approve.jpg)
+
+> [!TIP]
+> Phantom 창이 보이지 않으면 크롬 오른쪽 위 **Phantom 아이콘**을 눌러 보세요.
+
+## 7단계. 예약 확정 확인하기
+
+승인하면 사이트가 블록체인 기록을 확인한 뒤 예약을 확정해요. 결제 화면 안내 기준으로 보통 15초 안팎 걸려요.
+
+![예약 확정 화면: ① 예약 번호 ② 블록체인 영수증](docs/images/guide/09-receipt.jpg)
+
+| 번호 | 항목 | 설명 |
+| :---: | --- | --- |
+| ① | 예약 번호 | 예약을 구분하는 번호예요 |
+| ② | 블록체인 영수증 | 누르면 Solana Explorer에서 실제 거래 기록을 누구나 확인할 수 있어요 |
+
+위쪽 메뉴의 **내 예약**을 누르면 언제든 다시 볼 수 있어요.
+
+![내 예약 창](docs/images/guide/10-my-bookings.jpg)
+
+체험은 여기까지예요. 🎉
+
+---
+
+## (선택) 휴대폰으로 QR 결제해 보기
+
+PC 화면에 뜬 QR을 휴대폰 지갑으로 찍어 결제하는 방식이에요. **Solana Pay**라는 표준을 사용해요.
+
+**휴대폰 준비 (처음 한 번)**
+1. 휴대폰에 **Phantom 앱**을 설치하고 지갑을 만들어요.
+2. 앱에서도 2단계와 같은 방법으로 **테스트넷 모드**를 켜고 **Solana Devnet**을 골라요.
+3. PC에서 **Faucet → 휴대폰으로 받기 QR**을 누르고, 휴대폰 카메라로 QR을 찍어요.
+4. 휴대폰에서 열린 화면에 **Phantom 앱의 지갑 주소를 붙여넣고 DUSD 받기**를 눌러요.
+
+**결제**
+1. PC에서 5단계까지 똑같이 진행한 뒤, 결제 화면에서 **① Solana Pay QR**을 고르고 **② 확인 및 결제**를 눌러요.
+
+   ![결제 수단: ① Solana Pay QR ② 확인 및 결제](docs/images/guide/11-qr-select.jpg)
+
+2. 화면에 **① QR**이 뜨면 휴대폰 Phantom 앱의 QR 스캔 기능으로 찍어요. 휴대폰 기본 카메라로 찍어도 Phantom에서 열릴 수 있어요.
+
+   ![PC 화면에 뜬 Solana Pay 결제 QR](docs/images/guide/12-qr.jpg)
+
+3. 휴대폰 Phantom에 결제 요청이 뜨면 **승인**해요.
+4. PC 화면이 자동으로 다음 단계로 넘어가고, 7단계와 같은 예약 확정 화면이 나와요.
+
+---
+
+## 잘 안 될 때
+
+| 이런 문구나 상황이 보이면 | 이렇게 해 보세요 |
 | --- | --- |
-| `DANDI_DEVNET_MINT` | Public Token-2022 mint address |
-| `DANDI_DEVNET_RECIPIENT` | Public booking recipient wallet address |
-| `DANDI_DEVNET_SIGNER_KEY` | Worker Secret containing the sponsor's 64-byte Solana CLI keypair as a JSON array |
-| `DANDI_DEVNET_RPC_URL` | Optional HTTPS Devnet JSON-RPC endpoint. Store it as a Worker Secret when the URL includes an API credential. Without it the free public RPCs block Cloudflare's egress, so the browser relays a recent blockhash, the Worker only signs, and the browser submits the faucet transaction itself. |
+| "연결 가능한 Solana 지갑 확장 프로그램이 없어요" | Phantom 설치가 끝났는지 확인하고 페이지를 **새로고침**해요 |
+| 지갑 연결이나 결제 단계에서 Devnet 관련 안내가 나와요 | Phantom이 **테스트넷 모드 + Solana Devnet**인지 다시 확인해요 (2단계) |
+| "Devnet에서 결제 거래를 승인하지 않았어요. DUSD 잔액을 확인하고 다시 시도해 주세요." | Faucet에서 DUSD를 받았는지 확인해요 (4단계) |
+| "이 지갑 계정으로는 결제할 수 없어요" | Phantom에서 **다른 계정**으로 바꾼 뒤 다시 시도해요 |
+| "Faucet 요청 한도에 도달했어요" | 지갑 하나당 하루 25 DUSD까지예요. 다음 날 오전 9시 이후에 받거나 다른 지갑을 써요 |
+| 내 예약에 예약이 안 보여요 | 예약 기록은 **예약한 그 브라우저**에만 저장돼요. 같은 PC, 같은 크롬에서 열어 주세요. 시크릿 창에서는 창을 닫으면 지워져요 |
+| Phantom 창이 안 떠요 | 크롬 오른쪽 위 Phantom 아이콘을 눌러요 |
 
-### Local secrets
+## 이 체험판에서 보여 드리는 것
 
-Create `.dev.vars` at the repository root and use the following layout. Replace the signer placeholder with the contents of the sponsor's Solana CLI JSON keypair file on one line. Restrict file access with `chmod 600 .dev.vars`. Git ignores this file.
+- **게스트 수수료 0.** 네트워크 수수료(가스비)도 단디트립이 대신 내서 손님은 SOL이 없어도 돼요.
+- **블록체인에서 결제가 확정되면 바로 예약 확정.** 영수증은 Solana Explorer에서 누구나 확인할 수 있어요.
+- **QR 한 번, 승인 한 번.** Solana Pay 표준으로 PC와 휴대폰 어디서든 결제할 수 있어요.
 
-```dotenv
-DANDI_DEVNET_MINT=<public-mint-address>
-DANDI_DEVNET_RECIPIENT=<public-booking-recipient-address>
-DANDI_DEVNET_SIGNER_KEY=<sponsor-keypair-json-array>
-```
+## 개발자용 문서
 
-Run `solana-keygen new --outfile "$DANDI_SPONSOR_KEYPAIR"` to create a dedicated sponsor keypair if needed. Set `DANDI_SPONSOR_KEYPAIR` to a local file path outside the Git checkout first. `solana-keygen pubkey "$DANDI_SPONSOR_KEYPAIR"` returns the public address to fund with Devnet SOL and DUSD. Use a second keypair file for `DANDI_MINT_AUTHORITY_KEYPAIR` if you are provisioning a new mint. The Worker only needs the sponsor keypair.
-
-### Cloudflare settings
-
-Open **Workers & Pages → danditrip → Settings → Variables and Secrets**. Add the mint and recipient as **Text** and set the signer and any credentialed RPC URL as **Secret**. A CLI alternative for setting the sponsor secret is `npx wrangler secret put DANDI_DEVNET_SIGNER_KEY < "$DANDI_SPONSOR_KEYPAIR"`. The secret command changes the remote Worker.
-
-## Try a Devnet payment
-
-1. Create a separate test buyer wallet and switch it to Devnet. The buyer can start with zero SOL. On another device, open **Faucet → Show QR to claim on phone** and scan the QR with your phone camera. The link opens the faucet on the phone. Connect a wallet or paste its address, then select **Get DUSD**. The faucet also accepts wallet address QR images directly. Use a site address your phone can reach to scan across devices.
-2. Wait for the faucet transfer to confirm, then open a stay and choose dates. Use a Devnet Wallet Standard browser extension with `solana:signTransaction` support or a mobile wallet that supports Solana Pay transaction requests on Devnet. Use an HTTPS site reachable from the phone for mobile QR checkout.
-3. Approve the DUSD transfer. The Worker signs first as fee payer. The guest's wallet approves the token transfer. The browser checks the finalized Devnet transfer against the booking reference, Token-2022 mint, recipient, amount and fee payer.
-4. Open **My bookings** in the same browser to check the saved booking or open its public transaction in the Devnet explorer.
-
-Clearing browser data removes local booking records. The demo does not share lodging inventory across browsers or devices. The Worker keeps the payment request state separately. Previously saved browser bookings can still be opened in their original payment currency.
-
-The faucet dispenses 25 DUSD per wallet per UTC day and caps total daily distribution at 500 DUSD. Checkout requests expire after 20 minutes. The Worker signs up to 100 sponsored transactions per UTC day. If a claim or payment fails, verify the RPC connection, the sponsor's SOL and DUSD reserves, and the buyer's DUSD balance before retrying. [Finalized faucet example](https://explorer.solana.com/tx/3cD7xStYssngfEW5Fb8JjNMSN6ugHfnbVCR75er7sRr8gNCbtpNYDTp1Zo92suuj9fbC322KEBt3WBA4BTfAEukW?cluster=devnet) · [Finalized sponsored payment example](https://explorer.solana.com/tx/3x7HnMLMZ74cYD5yu8AEfmEMSdqTj96VmAXeGTj2DgLEEt3TnoUH377mEcqiiiNvrozH9qdjdiSxBGM4i3Gbvshm?cluster=devnet).
-
-## Deploy on Cloudflare Workers
-
-The project uses the `danditrip` Worker and the Durable Object migration in `wrangler.toml`. Configure the three required Worker settings above. The public RPC can throttle requests from Workerd, so set an authenticated HTTPS Devnet RPC endpoint for the hosted demo. The Worker verifies the RPC's Devnet genesis hash on connection. [Dandi Trip production site](https://danditrip.moaseoul.com/).
-
-| Setting | Value |
-| --- | --- |
-| Build command | `npm run build` |
-| Deploy command | `npx wrangler deploy` |
-| Node.js version | 22, from `.node-version` |
-
-After configuring the Worker and deploying, check the Faucet and both checkout paths on Devnet. For UI changes, see [the design system](DESIGN.md).
-
-Use the following checks before deployment.
-
-```sh
-npm test
-npm run build
-npx wrangler deploy --dry-run
-```
+로컬 실행, 테스트 토큰 발행, Cloudflare Worker 설정, 배포 방법은 [개발자 가이드(영문)](docs/DEVELOPMENT.md)에 있어요.
