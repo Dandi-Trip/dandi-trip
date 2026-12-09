@@ -1,7 +1,9 @@
+import { PublicKey } from "@solana/web3.js";
 import { DUSD_UNITS, toUnits } from "../src/features/dusd";
 import { listings } from "../src/features/listings";
 import type { DurableObjectState, Env } from "./bindings";
 import { buildSponsoredTransfer, connectDevnet, hasSuccessfulPayment, parsePublicKey, payerAta, relayedBlockhash, rememberRelayedBlockhash, type DevnetSettings } from "./devnet";
+import { buildEscrowDeposit, createEscrowOrder, isCapabilityHash, signEscrowAction, type EscrowOrder } from "./escrow";
 import { fail, json, readJson } from "./http";
 
 const HOLD_MS = 20 * 60_000;
@@ -22,6 +24,7 @@ type Order = {
   amount: number;
   createdAt: string;
   expiresAt: string;
+  escrow?: EscrowOrder;
   payer?: string;
   transaction?: string;
   transactionSignature?: string;
@@ -51,57 +54,67 @@ function orderAmount(listingId: unknown, checkIn: unknown, checkOut: unknown, gu
   return Number.isSafeInteger(units) && units > 0 ? units / DUSD_UNITS : undefined;
 }
 
-export async function createOrder(request: Request, settings: DevnetSettings, storage: DurableObjectState["storage"]) {
-    const body = await readJson(request);
-    if (!body) return fail("invalid_json", 400);
-    await rememberRelayedBlockhash(storage, body);
-    const amount = orderAmount(body.listingId, body.checkIn, body.checkOut, body.guests);
-    const reference = parsePublicKey(body.reference, false);
-    if (amount === undefined || !reference) return fail("invalid_order", 400);
-    if (reference.equals(settings.mint) || reference.equals(settings.recipient) || reference.equals(settings.signer.publicKey)) {
-      return fail("invalid_order", 400);
-    }
-    const now = Date.now();
-    const order: Order = {
-      id: crypto.randomUUID(),
-      listingId: body.listingId as string,
-      checkIn: body.checkIn as string,
-      checkOut: body.checkOut as string,
-      guests: body.guests as number,
-      reference: reference.toBase58(),
-      amount,
-      createdAt: new Date(now).toISOString(),
-      expiresAt: new Date(now + HOLD_MS).toISOString(),
-    };
-    const reservation = await storage.transaction(async (tx) => {
-      const referenceKey = `reference:${order.reference}`;
-      const existingId = await tx.get<string>(referenceKey);
-      if (existingId) {
-        const existing = await tx.get<Order>(storageKey(existingId));
-        if (existing && existing.listingId === order.listingId && existing.checkIn === order.checkIn &&
-            existing.checkOut === order.checkOut && existing.guests === order.guests) return { order: existing };
-        return { error: "reference_already_used" };
-      }
-      const dayKey = `orders:${order.createdAt.slice(0, 10)}`;
-      const count = await tx.get<number>(dayKey) ?? 0;
-      if (count >= ORDER_DAILY_LIMIT) return { error: "order_daily_limit" };
-      await tx.put(storageKey(order.id), order);
-      await tx.put(referenceKey, order.id);
-      await tx.put(dayKey, count + 1);
-      return { order };
-    });
-    if (!("order" in reservation)) {
-      const error = "error" in reservation ? reservation.error : "order_create_failed";
-      return fail(error, error === "order_daily_limit" ? 429 : 409);
-    }
-    const stored = reservation.order!;
-    const payUrl = `solana:${new URL(`/api/devnet/pay/${stored.id}`, request.url).toString()}`;
-    return json({
-      id: stored.id, mint: settings.mint.toBase58(), recipient: settings.recipient.toBase58(),
-      feePayer: settings.signer.publicKey.toBase58(), amount: stored.amount, payUrl,
-      createdAt: stored.createdAt, expiresAt: stored.expiresAt,
-    }, stored.id === order.id ? 201 : 200);
+export async function createOrder(request: Request, settings: DevnetSettings, storage: DurableObjectState["storage"], program?: PublicKey) {
+  const body = await readJson(request);
+  if (!body) return fail("invalid_json", 400);
+  await rememberRelayedBlockhash(storage, body);
+  const amount = orderAmount(body.listingId, body.checkIn, body.checkOut, body.guests);
+  const reference = parsePublicKey(body.reference, false);
+  if (amount === undefined || !reference) return fail("invalid_order", 400);
+  if (reference.equals(settings.mint) || reference.equals(settings.recipient) || reference.equals(settings.signer.publicKey)) {
+    return fail("invalid_order", 400);
   }
+  if (body.mode !== undefined && body.mode !== "direct" && body.mode !== "escrow") return fail("invalid_order", 400);
+  let escrow: EscrowOrder | undefined;
+  if (body.mode === "escrow") {
+    if (!program) return fail("escrow_unavailable", 503);
+    if (!isCapabilityHash(body.hostCapabilityHash)) return fail("invalid_order", 400);
+    escrow = createEscrowOrder(program, settings.signer.publicKey, reference, body.hostCapabilityHash);
+  }
+  const now = Date.now();
+  const order: Order = {
+    id: crypto.randomUUID(),
+    listingId: body.listingId as string,
+    checkIn: body.checkIn as string,
+    checkOut: body.checkOut as string,
+    guests: body.guests as number,
+    reference: reference.toBase58(),
+    amount,
+    createdAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + HOLD_MS).toISOString(),
+    ...(escrow ? { escrow } : {}),
+  };
+  const reservation = await storage.transaction(async (tx) => {
+    const referenceKey = `reference:${order.reference}`;
+    const existingId = await tx.get<string>(referenceKey);
+    if (existingId) {
+      const existing = await tx.get<Order>(storageKey(existingId));
+      if (existing && existing.listingId === order.listingId && existing.checkIn === order.checkIn &&
+          existing.checkOut === order.checkOut && existing.guests === order.guests &&
+          existing.escrow?.hostCapabilityHash === escrow?.hostCapabilityHash) return { order: existing };
+      return { error: "reference_already_used" };
+    }
+    const dayKey = `orders:${order.createdAt.slice(0, 10)}`;
+    const count = await tx.get<number>(dayKey) ?? 0;
+    if (count >= ORDER_DAILY_LIMIT) return { error: "order_daily_limit" };
+    await tx.put(storageKey(order.id), order);
+    await tx.put(referenceKey, order.id);
+    await tx.put(dayKey, count + 1);
+    return { order };
+  });
+  if (!("order" in reservation)) {
+    const error = "error" in reservation ? reservation.error : "order_create_failed";
+    return fail(error, error === "order_daily_limit" ? 429 : 409);
+  }
+  const stored = reservation.order!;
+  const payUrl = `solana:${new URL(`/api/devnet/pay/${stored.id}`, request.url).toString()}`;
+  return json({
+    id: stored.id, mint: settings.mint.toBase58(), recipient: settings.recipient.toBase58(),
+    feePayer: settings.signer.publicKey.toBase58(), amount: stored.amount, payUrl,
+    createdAt: stored.createdAt, expiresAt: stored.expiresAt,
+    ...(stored.escrow ? { mode: "escrow", escrow: { program: stored.escrow.program, address: stored.escrow.address } } : {}),
+  }, stored.id === order.id ? 201 : 200);
+}
 
 export async function handlePaymentRequest(request: Request, id: string, settings: DevnetSettings, storage: DurableObjectState["storage"], env: Env) {
   const order = await storage.get<Order>(storageKey(id));
@@ -109,6 +122,14 @@ export async function handlePaymentRequest(request: Request, id: string, setting
   if (request.method === "GET") return json({ label: "Dandi Trip", icon: ICON });
   if (request.method === "POST") return createPayment(request, order, settings, storage, env);
   return fail("method_not_allowed", 405);
+}
+
+export async function handleEscrowAction(request: Request, id: string, settings: DevnetSettings, storage: DurableObjectState["storage"], env: Env) {
+  if (request.method !== "POST") return fail("method_not_allowed", 405);
+  const order = await storage.get<Order>(storageKey(id));
+  if (!order?.escrow) return fail("order_not_found", 404);
+  if (!order.payer) return fail("escrow_payment_required", 409);
+  return signEscrowAction(request, { ...order, escrow: order.escrow, payer: order.payer }, settings, storage, env);
 }
 
 async function createPayment(request: Request, order: Order, settings: DevnetSettings, storage: DurableObjectState["storage"], env: Env) {
@@ -123,7 +144,11 @@ async function createPayment(request: Request, order: Order, settings: DevnetSet
   const relayed = connection ? undefined : await relayedBlockhash(storage, body);
   if (!connection && !relayed) return fail("devnet_unavailable", 503);
   if (connection) {
-    const paid = await hasSuccessfulPayment(connection, order, settings.mint, settings.recipient).catch(() => undefined);
+    const { escrow } = order;
+    const paid = escrow
+      ? await connection.getAccountInfo(new PublicKey(escrow.address), "confirmed")
+        .then((info) => info?.owner.toBase58() === escrow.program).catch(() => undefined)
+      : await hasSuccessfulPayment(connection, order, settings.mint, settings.recipient).catch(() => undefined);
     if (paid === undefined) return fail("devnet_unavailable", 503);
     if (paid) return fail("payment_already_received", 409);
   }
@@ -196,7 +221,9 @@ async function createPayment(request: Request, order: Order, settings: DevnetSet
   try {
     const recent = connection ? await connection.getLatestBlockhash("confirmed") : relayed!;
     const { lastValidBlockHeight } = recent;
-    const { serialized, signature: transactionSignature } = buildSponsoredTransfer(settings, recent, account, order);
+    const { serialized, signature: transactionSignature } = order.escrow
+      ? buildEscrowDeposit(settings, recent, account, { ...order, escrow: order.escrow })
+      : buildSponsoredTransfer(settings, recent, account, order);
     const saved = await storage.transaction(async (tx) => {
       const current = await tx.get<Order>(storageKey(order.id));
       if (!current || current.payer !== account.toBase58() || !current.building) return false;

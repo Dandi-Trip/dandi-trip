@@ -22,7 +22,7 @@ export class MemoryStorage {
   }
 }
 
-export function createWorker(extra: { DANDI_DEVNET_RPC_URL?: string } = {}) {
+export function createWorker(extra: Pick<Env, "DANDI_DEVNET_RPC_URL" | "DANDI_ESCROW_PROGRAM_ID"> = {}) {
   const signer = Keypair.generate();
   const recipient = Keypair.generate();
   const mint = Keypair.generate().publicKey;

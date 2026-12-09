@@ -30,7 +30,7 @@ export type Reservation = StaySelection & {
   sponsored: SponsoredOrder;
 };
 
-type Booking = StaySelection & { id: string; reference: string; units: number; createdAt: number; sponsored: SponsoredOrder };
+type Booking = StaySelection & { id: string; reference: string; units: number; createdAt: number; sponsored: SponsoredOrder; escrowCapability?: string };
 type Evidence = { reference: string; signature: string; finalized: boolean };
 
 const BOOKING_KEY = "dandi-trip.booking.v1.";
@@ -97,22 +97,35 @@ function isBase58Bytes(value: unknown, bytes: number): value is string {
     BASE58.test(value) && bs58.decode(value).length === bytes;
 }
 
-function checkoutReference(selection: StaySelection, now: number) {
+function createEscrowCapability() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function hashEscrowCapability(capability: string) {
+  if (!/^[a-f\d]{64}$/.test(capability)) throw corruptRecord();
+  const bytes = Uint8Array.from({ length: 32 }, (_, index) => Number.parseInt(capability.slice(index * 2, index * 2 + 2), 16));
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function checkoutReference(selection: StaySelection, now: number, mode: "direct" | "escrow") {
   const { listingId, checkIn, checkOut, guests } = selection;
   const stay = JSON.stringify([listingId, checkIn, checkOut, guests]);
   const saved = readStorage(ORDER_DRAFT_KEY);
   if (saved) {
     try {
-      const { stay: previous, reference, createdAt } = parseRecord(saved);
-      if (previous === stay && isBase58Bytes(reference, 32) && typeof createdAt === "number" &&
-        createdAt <= now && now - createdAt < HOLD_MS) return reference;
+      const { stay: previous, reference, createdAt, mode: savedMode, escrowCapability } = parseRecord(saved);
+      if (previous === stay && (savedMode === undefined ? "direct" : savedMode) === mode && isBase58Bytes(reference, 32) && typeof createdAt === "number" &&
+        createdAt <= now && now - createdAt < HOLD_MS && (mode !== "escrow" || (typeof escrowCapability === "string" && /^[a-f\d]{64}$/.test(escrowCapability)))) {
+        return { reference, escrowCapability: mode === "escrow" && typeof escrowCapability === "string" ? escrowCapability : undefined };
+      }
     } catch {
       // An unreadable, unpaid draft can be replaced without changing any issued booking.
     }
   }
   const reference = newOrderReference();
-  writeStorage(ORDER_DRAFT_KEY, JSON.stringify({ stay, reference, createdAt: now }));
-  return reference;
+  const escrowCapability = mode === "escrow" ? createEscrowCapability() : undefined;
+  writeStorage(ORDER_DRAFT_KEY, JSON.stringify({ stay, reference, createdAt: now, mode, escrowCapability }));
+  return { reference, escrowCapability };
 }
 
 function getListing(id: unknown) {
@@ -120,7 +133,7 @@ function getListing(id: unknown) {
 }
 
 function decodeBooking(payload: string): Booking {
-  const { id, listingId, checkIn, checkOut, guests, reference, units, createdAt, sponsored: savedOrder } = parseRecord(payload);
+  const { id, listingId, checkIn, checkOut, guests, reference, units, createdAt, sponsored: savedOrder, escrowCapability } = parseRecord(payload);
   const sponsored = parseSponsoredOrder(savedOrder);
   const listing = getListing(listingId);
   const arrival = dateValue(checkIn);
@@ -133,10 +146,12 @@ function decodeBooking(payload: string): Booking {
     typeof createdAt !== "number" || !Number.isSafeInteger(createdAt) ||
     createdAt < 0 || createdAt + HOLD_MS > 8_640_000_000_000_000 ||
     arrival < Math.floor((createdAt + SEOUL_OFFSET_MS) / DAY_MS) * DAY_MS ||
-    !sponsored || Date.parse(sponsored.createdAt) !== createdAt || sponsored.amount !== units / DUSD_UNITS
+    !sponsored || Date.parse(sponsored.createdAt) !== createdAt || sponsored.amount !== units / DUSD_UNITS ||
+    (sponsored.mode === "escrow" && (typeof escrowCapability !== "string" || !/^[a-f\d]{64}$/.test(escrowCapability))) ||
+    (sponsored.mode !== "escrow" && escrowCapability !== undefined)
   ) throw corruptRecord();
 
-  return { id, listingId: listing.id, checkIn, checkOut, guests, reference, units, createdAt, sponsored };
+  return { id, listingId: listing.id, checkIn, checkOut, guests, reference, units, createdAt, sponsored, escrowCapability: typeof escrowCapability === "string" ? escrowCapability : undefined };
 }
 
 function readBooking(id: string) {
@@ -247,27 +262,33 @@ async function withBookingLock<T>(action: () => T | Promise<T>): Promise<T> {
   return result;
 }
 
-export async function createReservation(selection: StaySelection, _language: Language) {
+export async function createReservation(selection: StaySelection, _language: Language, mode: "direct" | "escrow" = "direct") {
   return withBookingLock(async () => {
     const now = Date.now();
     const units = validateSelection(selection, now);
     const { listingId, checkIn, checkOut, guests } = selection;
     const overlaps = overlappingBookings(checkIn, checkOut, now).filter((order) => order.listingId === listingId);
     const matching = overlaps.find((order) => order.status === "pending" && order.checkIn === checkIn && order.checkOut === checkOut && order.guests === guests);
-    if (matching && overlaps.length === 1) return matching;
+    if (matching?.sponsored && (matching.sponsored.mode === "escrow" ? "escrow" : "direct") === mode && overlaps.length === 1) return matching;
     if (overlaps.length) {
       throw new ReservationError("이 브라우저에 날짜가 겹치는 예약이 있어요. 다른 날짜를 골라 주세요.", "This browser has a booking for overlapping dates. Choose different dates.", 409);
     }
 
     const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
-    const reference = checkoutReference(selection, now);
-    const sponsored = await createSponsoredOrder(selection, reference, units / DUSD_UNITS);
-    const booking = { id, listingId, checkIn, checkOut, guests, reference, units, createdAt: Date.parse(sponsored.createdAt), sponsored };
+    const draft = checkoutReference(selection, now, mode);
+    const hostCapabilityHash = draft.escrowCapability ? await hashEscrowCapability(draft.escrowCapability) : undefined;
+    const sponsored = await createSponsoredOrder(selection, draft.reference, units / DUSD_UNITS, mode, hostCapabilityHash);
+    const booking = { id, listingId, checkIn, checkOut, guests, reference: draft.reference, units, createdAt: Date.parse(sponsored.createdAt), sponsored, escrowCapability: draft.escrowCapability };
     writeStorage(BOOKING_KEY + id, JSON.stringify(booking));
     storageOperation((storage) => storage.removeItem(ORDER_DRAFT_KEY));
     notifyPayment();
     return bookingView(booking);
   });
+}
+
+export function getEscrowCapability(id: string) {
+  const booking = readBooking(id);
+  return booking.sponsored?.mode === "escrow" ? booking.escrowCapability : undefined;
 }
 
 export async function getReservation(id: string, _language: Language, signal?: AbortSignal) {

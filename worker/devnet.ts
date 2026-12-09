@@ -16,7 +16,6 @@ import { DUSD_DECIMALS as DECIMALS, toUnits } from "../src/features/dusd";
 import type { DurableStorage, Env } from "./bindings";
 
 const DEVNET_RPC = "https://solana-devnet.api.onfinality.io/public";
-export { DECIMALS };
 const BASE58_KEY = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 export function parsePublicKey(value: unknown, requireOnCurve = true): PublicKey | undefined {

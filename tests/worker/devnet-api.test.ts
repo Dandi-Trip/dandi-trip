@@ -47,6 +47,49 @@ test("order endpoint uses the published listing price and a bounded hold", async
   assert.equal((await metadata.json() as { label: string }).label, "Dandi Trip");
 });
 
+test("the escrow deposit and a host action sign only for the authorized browser capability", async () => {
+  const program = Keypair.generate().publicKey;
+  const { worker, signer } = createWorker({ DANDI_DEVNET_RPC_URL: "unreachable", DANDI_ESCROW_PROGRAM_ID: program.toBase58() });
+  const buyer = Keypair.generate().publicKey;
+  const reference = Keypair.generate().publicKey;
+  const blockhash = Keypair.generate().publicKey.toBase58();
+  const hostCapability = "01".repeat(32);
+  const hostCapabilityHash = Buffer.from(await crypto.subtle.digest("SHA-256", Uint8Array.from(Buffer.from(hostCapability, "hex")))).toString("hex");
+  const request = (path: string, body: object) => worker.fetch(new Request(`https://danditrip.example/api/devnet/${path}`, {
+    method: "POST", body: JSON.stringify(body),
+  }));
+  const orderResponse = await request("orders", {
+    listingId: "gwangan-window", checkIn: "2090-01-01", checkOut: "2090-01-02", guests: 1,
+    reference: reference.toBase58(), blockhash, lastValidBlockHeight: 1000, mode: "escrow", hostCapabilityHash,
+  });
+  assert.equal(orderResponse.status, 201);
+  const order = await orderResponse.json() as { id: string; escrow: { program: string; address: string } };
+  assert.deepEqual(Object.keys(order.escrow).sort(), ["address", "program"]);
+  assert.equal(order.escrow.program, program.toBase58());
+
+  const depositResponse = await request(`pay/${order.id}`, { account: buyer.toBase58() });
+  assert.equal(depositResponse.status, 200);
+  const deposit = Transaction.from(Buffer.from((await depositResponse.json() as { transaction: string }).transaction, "base64"));
+  assert.ok(deposit.verifySignatures(false));
+  assert.equal(deposit.instructions.length, 1);
+  assert.ok(deposit.instructions[0].programId.equals(program));
+  assert.equal(deposit.instructions[0].data.readBigUInt64LE(33), 1_800_000n);
+
+  const path = `escrow/${order.id}`;
+  const denied = await request(path, { action: "checkin", hostCapability: "02".repeat(32) });
+  assert.equal(denied.status, 403);
+  const authorized = await request(path, { action: "checkin", hostCapability });
+  assert.equal(authorized.status, 200);
+  const signed = await authorized.json() as { transaction: string };
+  const action = Transaction.from(Buffer.from(signed.transaction, "base64"));
+  assert.ok(action.verifySignatures());
+  assert.ok(action.feePayer?.equals(signer.publicKey));
+  assert.ok(action.instructions[0].programId.equals(program));
+  assert.deepEqual([...action.instructions[0].data], [1]);
+  const retry = await request(path, { action: "checkin", hostCapability });
+  assert.deepEqual(await retry.json(), signed);
+});
+
 test("order endpoint rejects unknown stays and invalid guest counts", async () => {
   const { worker } = createWorker();
   const reference = Keypair.generate().publicKey.toBase58();

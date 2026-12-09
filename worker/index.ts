@@ -1,8 +1,9 @@
 import type { DurableObjectState, Env } from "./bindings";
 import { configured, rememberRelayedBlockhash } from "./devnet";
+import { escrowProgram } from "./escrow";
 import { claimFaucet, FAUCET_AMOUNT } from "./faucet";
 import { CORS_HEADERS, fail, json, readJson } from "./http";
-import { createOrder, handlePaymentRequest } from "./orders";
+import { createOrder, handleEscrowAction, handlePaymentRequest } from "./orders";
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -23,7 +24,11 @@ export class DevnetState {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
     if (pathname === "/api/devnet/config" && request.method === "GET") {
       if (!settings) return json({ mint: null, recipient: null, feePayer: null, faucetAmount: FAUCET_AMOUNT });
-      return json({ mint: settings.mint.toBase58(), recipient: settings.recipient.toBase58(), feePayer: settings.signer.publicKey.toBase58(), faucetAmount: FAUCET_AMOUNT });
+      const program = escrowProgram(this.env);
+      return json({
+        mint: settings.mint.toBase58(), recipient: settings.recipient.toBase58(), feePayer: settings.signer.publicKey.toBase58(),
+        faucetAmount: FAUCET_AMOUNT, ...(program ? { escrowProgram: program.toBase58() } : {}),
+      });
     }
     if (!settings) return fail("devnet_service_not_configured", 503);
     if (pathname === "/api/devnet/blockhash" && request.method === "POST") {
@@ -31,7 +36,10 @@ export class DevnetState {
     }
 
     if (pathname === "/api/devnet/faucet" && request.method === "POST") return claimFaucet(request, settings, this.state.storage, this.env);
-    if (pathname === "/api/devnet/orders" && request.method === "POST") return createOrder(request, settings, this.state.storage);
+    if (pathname === "/api/devnet/orders" && request.method === "POST") return createOrder(request, settings, this.state.storage, escrowProgram(this.env));
+
+    const host = pathname.match(/^\/api\/devnet\/escrow\/([a-f\d-]{36})$/i);
+    if (host) return handleEscrowAction(request, host[1], settings, this.state.storage, this.env);
 
     const match = pathname.match(/^\/api\/devnet\/pay\/([a-f\d-]{36})$/i);
     if (!match) return fail("not_found", 404);

@@ -2,6 +2,7 @@ export interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   DEVNET_STATE: DurableObjectNamespace;
   DANDI_DEVNET_MINT?: string;
+  DANDI_ESCROW_PROGRAM_ID?: string;
   DANDI_DEVNET_RECIPIENT?: string;
   DANDI_DEVNET_SIGNER_KEY?: string;
   DANDI_DEVNET_DEBUG?: string;
