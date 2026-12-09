@@ -1,7 +1,7 @@
 import { PublicKey } from "@solana/web3.js";
 import { CheckoutError, ReservationError } from "./checkout-errors";
 import type { StaySelection } from "./checkout-service";
-import { recentDevnetBlockhash, USDC_MINT } from "./solana";
+import { recentDevnetBlockhash } from "./solana";
 
 export type SponsoredOrder = {
   id: string;
@@ -65,7 +65,7 @@ function validInstant(value: unknown): value is string {
 export function parseSponsoredOrder(value: unknown): SponsoredOrder | undefined {
   if (!isRecord(value)) return;
   const { id, mint, recipient, feePayer, amount, payUrl, createdAt, expiresAt } = value;
-  if (typeof id !== "string" || !orderId.test(id) || !isPublicKey(mint) || mint === USDC_MINT ||
+  if (typeof id !== "string" || !orderId.test(id) || !isPublicKey(mint) ||
     !isPublicKey(recipient) || !isPublicKey(feePayer) || mint === recipient || mint === feePayer ||
     typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0 ||
     !validInstant(createdAt) || !validInstant(expiresAt) || expiresAt <= createdAt || typeof payUrl !== "string") return;
@@ -110,7 +110,7 @@ async function request(path: string, body?: object) {
 
 export async function createSponsoredOrder(selection: StaySelection, reference: string, amount: number) {
   const config = await request("/config");
-  if (!isRecord(config) || !isPublicKey(config.mint) || config.mint === USDC_MINT ||
+  if (!isRecord(config) || !isPublicKey(config.mint) ||
     !isPublicKey(config.recipient) || !isPublicKey(config.feePayer)) throw unavailablePaymentService();
 
   const order = parseSponsoredOrder(await request("/orders", { ...selection, reference, ...(await recentDevnetBlockhash()) }));

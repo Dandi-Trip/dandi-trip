@@ -1,9 +1,4 @@
-import {
-  SolanaSignAndSendTransaction,
-  SolanaSignTransaction,
-  type SolanaSignAndSendTransactionFeature,
-  type SolanaSignTransactionFeature,
-} from "@solana/wallet-standard-features";
+import { SolanaSignTransaction, type SolanaSignTransactionFeature } from "@solana/wallet-standard-features";
 import { Connection, SendTransactionError, Transaction } from "@solana/web3.js";
 import { getWallets } from "@wallet-standard/app";
 import {
@@ -31,13 +26,6 @@ function canConnect(feature: unknown): feature is StandardConnectFeature[typeof 
     "connect" in feature && typeof feature.connect === "function";
 }
 
-function canSignAndSend(feature: unknown): feature is SolanaSignAndSendTransactionFeature[typeof SolanaSignAndSendTransaction] {
-  return typeof feature === "object" && feature !== null &&
-    "signAndSendTransaction" in feature && typeof feature.signAndSendTransaction === "function" &&
-    "supportedTransactionVersions" in feature && Array.isArray(feature.supportedTransactionVersions) &&
-    feature.supportedTransactionVersions.includes("legacy");
-}
-
 function canSign(feature: unknown): feature is SolanaSignTransactionFeature[typeof SolanaSignTransaction] {
   return typeof feature === "object" && feature !== null &&
     "signTransaction" in feature && typeof feature.signTransaction === "function" &&
@@ -45,12 +33,13 @@ function canSign(feature: unknown): feature is SolanaSignTransactionFeature[type
     feature.supportedTransactionVersions.includes("legacy");
 }
 
-export function supportsWalletPayment(wallet: PaymentWallet, sponsored: boolean) {
-  return sponsored ? canSign(wallet.features[SolanaSignTransaction]) : canSignAndSend(wallet.features[SolanaSignAndSendTransaction]);
+// Checkout is always fee-sponsored, so a wallet only needs to co-sign the transaction Dandi Trip prepares.
+export function supportsWalletPayment(wallet: PaymentWallet) {
+  return canSign(wallet.features[SolanaSignTransaction]);
 }
 
-export function supportsWalletAccount(account: PaymentAccount, sponsored: boolean) {
-  return account.chains.includes(DEVNET_CHAIN) && account.features.includes(sponsored ? SolanaSignTransaction : SolanaSignAndSendTransaction);
+export function supportsWalletAccount(account: PaymentAccount) {
+  return account.chains.includes(DEVNET_CHAIN) && account.features.includes(SolanaSignTransaction);
 }
 
 function canObserve(feature: unknown): feature is StandardEventsFeature[typeof StandardEvents] {
@@ -62,7 +51,7 @@ export function observePaymentWallets(update: (wallets: readonly PaymentWallet[]
   const registry = getWallets();
   const refresh = () => update(registry.get().filter((wallet) => (
     wallet.chains.some((chain) => chain.startsWith("solana:")) &&
-    connection(wallet) && (supportsWalletPayment(wallet, true) || supportsWalletPayment(wallet, false))
+    connection(wallet) && supportsWalletPayment(wallet)
   )));
   const offRegister = registry.on("register", refresh);
   const offUnregister = registry.on("unregister", refresh);
@@ -77,7 +66,7 @@ export function observePaymentWallets(update: (wallets: readonly PaymentWallet[]
 function devnetAccounts(accounts: readonly PaymentAccount[]) {
   return accounts.filter((account) => (
     /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(account.address) &&
-    (supportsWalletAccount(account, true) || supportsWalletAccount(account, false))
+    supportsWalletAccount(account)
   ));
 }
 
@@ -182,32 +171,12 @@ async function sendSponsoredPayment(wallet: PaymentWallet, account: PaymentAccou
   throw new WalletSubmissionUncertain(signature);
 }
 
-export async function sendWalletPayment(wallet: PaymentWallet, account: PaymentAccount, transactionBase64: string, feePayer?: string) {
+export async function sendWalletPayment(wallet: PaymentWallet, account: PaymentAccount, transactionBase64: string, feePayer: string) {
   const activeAccount = devnetAccounts(wallet.accounts).find(({ address }) => address === account.address);
   if (!activeAccount) {
     throw new CheckoutError("지갑에서 Solana Devnet 계정을 다시 연결해 주세요.", "Reconnect your Solana Devnet account in your wallet.");
   }
 
   const transaction = Uint8Array.from(atob(transactionBase64), (byte) => byte.charCodeAt(0));
-  if (feePayer) return sendSponsoredPayment(wallet, activeAccount, transaction, feePayer);
-
-  const feature = wallet.features[SolanaSignAndSendTransaction];
-  if (!canSignAndSend(feature) || !activeAccount.features.includes(SolanaSignAndSendTransaction)) {
-    throw new CheckoutError("이 지갑은 기존 USDC 결제를 지원하지 않아요.", "This wallet doesn't support legacy USDC payments.");
-  }
-  try {
-    const [result] = await feature.signAndSendTransaction({
-      account: activeAccount,
-      chain: DEVNET_CHAIN,
-      transaction,
-      options: { preflightCommitment: "confirmed", maxRetries: 3 },
-    });
-    if (result?.signature instanceof Uint8Array && result.signature.length === 64) {
-      return bs58.encode(result.signature);
-    }
-  } catch (error) {
-    if (userDeclined(error)) throw cancelledPayment();
-  }
-
-  throw new WalletSubmissionUncertain();
+  return sendSponsoredPayment(wallet, activeAccount, transaction, feePayer);
 }

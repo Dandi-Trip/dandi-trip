@@ -2,15 +2,15 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { matchesPayment } from "../src/features/payment-proof";
 
-const order = { mint: "USDC", destination: "receiver-ata", reference: "booking-reference", units: 1800000, starts: 1000, expires: 2000 };
+const order = { mint: "DUSD", destination: "receiver-ata", reference: "booking-reference", units: 1800000, starts: 1000, expires: 2000 };
 const proof = {
   time: 1200,
   success: true,
-  credits: [{ destination: "receiver-ata", mint: "USDC", delta: 1800000n }],
-  transfers: [{ destination: "receiver-ata", mint: "USDC", reference: "booking-reference", units: 1800000n }],
+  credits: [{ destination: "receiver-ata", mint: "DUSD", delta: 1800000n }],
+  transfers: [{ destination: "receiver-ata", mint: "DUSD", reference: "booking-reference", units: 1800000n }],
 };
 
-test("accepts the exact finalized, referenced USDC transfer", () => {
+test("accepts the exact finalized, referenced DUSD transfer", () => {
   assert.equal(matchesPayment(order, proof), true);
 });
 
