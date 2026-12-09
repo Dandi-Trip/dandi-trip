@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "./language";
-import { recentDevnetBlockhash, sendSignedDevnetTransaction } from "./solana";
+import { explorerTxUrl, recentDevnetBlockhash, sendSignedDevnetTransaction } from "./solana";
 import { WalletMenu } from "./wallet-menu";
 import { useDevnetWallet } from "./wallet-session";
 
@@ -252,7 +252,7 @@ function FaucetForm() {
     {error && <p role="alert" className="text-sm text-foreground">{error}</p>}
     {receipt && <div role="status" className="grid gap-1.5 border border-border bg-muted p-3 text-sm">
       <span>{text(`${receipt.amount} DUSD 전송을 제출했어요.`, `Submitted a transfer of ${receipt.amount} DUSD.`)}</span>
-      <a href={`https://explorer.solana.com/tx/${encodeURIComponent(receipt.signature)}?cluster=devnet`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-primary underline underline-offset-2">{text("Devnet에서 거래 확인", "View on Devnet Explorer")}<ExternalLink className="size-3.5" aria-hidden="true" /></a>
+      <a href={explorerTxUrl(receipt.signature)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-primary underline underline-offset-2">{text("Devnet에서 거래 확인", "View on Devnet Explorer")}<ExternalLink className="size-3.5" aria-hidden="true" /></a>
     </div>}
     <Button type="submit" disabled={busy || reading}>{busy ? text("전송 중…", "Submitting…") : text("DUSD 받기", "Get DUSD")}</Button>
   </form>;

@@ -3,6 +3,7 @@ import { findBrowserPayment, verifySponsoredTransaction } from "./browser-paymen
 import { CheckoutError, ReservationError } from "./checkout-errors";
 import { createSponsoredOrder, DUSD_MAX_NIGHTS, getSponsoredTransaction, newOrderReference, parseSponsoredOrder, type SponsoredOrder } from "./devnet-checkout";
 import type { Language } from "./language";
+import { DUSD_UNITS, toUnits } from "./dusd";
 import { listings } from "./listings";
 
 export { CheckoutError, ReservationError } from "./checkout-errors";
@@ -42,8 +43,6 @@ const HOLD_MS = 20 * 60_000;
 const FINALITY_GRACE_MS = 2 * 60_000;
 const DAY_MS = 86_400_000;
 const SEOUL_OFFSET_MS = 9 * 3_600_000;
-// DUSD uses six decimals: 1 DUSD = 1,000,000 base units.
-const TOKEN_UNITS = 1_000_000;
 const ID = /^[a-f\d]{32}$/;
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]+$/;
 const UNCERTAIN = "uncertain";
@@ -134,7 +133,7 @@ function decodeBooking(payload: string): Booking {
     typeof createdAt !== "number" || !Number.isSafeInteger(createdAt) ||
     createdAt < 0 || createdAt + HOLD_MS > 8_640_000_000_000_000 ||
     arrival < Math.floor((createdAt + SEOUL_OFFSET_MS) / DAY_MS) * DAY_MS ||
-    !sponsored || Date.parse(sponsored.createdAt) !== createdAt || sponsored.amount !== units / TOKEN_UNITS
+    !sponsored || Date.parse(sponsored.createdAt) !== createdAt || sponsored.amount !== units / DUSD_UNITS
   ) throw corruptRecord();
 
   return { id, listingId: listing.id, checkIn, checkOut, guests, reference, units, createdAt, sponsored };
@@ -160,7 +159,7 @@ function bookingView(booking: Booking, now = Date.now()): Reservation {
   const { units, createdAt, ...stay } = booking;
   const { id, reference, sponsored } = stay;
   const nights = (dateValue(booking.checkOut) - dateValue(booking.checkIn)) / DAY_MS;
-  const total = units / TOKEN_UNITS;
+  const total = units / DUSD_UNITS;
   const expiresAt = Date.parse(sponsored.expiresAt);
   const evidence = readEvidence(id);
   if (evidence && evidence.reference !== reference) throw corruptRecord();
@@ -234,7 +233,7 @@ function validateSelection(selection: StaySelection, now: number) {
   if (nights > DUSD_MAX_NIGHTS) {
     throw new ReservationError(`한 번에 최대 ${DUSD_MAX_NIGHTS}박을 예약할 수 있어요.`, `You can book up to ${DUSD_MAX_NIGHTS} nights at a time.`, 400);
   }
-  const units = Math.round(listing.price * TOKEN_UNITS) * nights;
+  const units = toUnits(listing.price) * nights;
   if (!Number.isSafeInteger(units) || units <= 0) {
     throw new ReservationError("예약 금액을 계산할 수 없어요.", "We couldn't calculate the booking total.", 400);
   }
@@ -262,7 +261,7 @@ export async function createReservation(selection: StaySelection, _language: Lan
 
     const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
     const reference = checkoutReference(selection, now);
-    const sponsored = await createSponsoredOrder(selection, reference, units / TOKEN_UNITS);
+    const sponsored = await createSponsoredOrder(selection, reference, units / DUSD_UNITS);
     const booking = { id, listingId, checkIn, checkOut, guests, reference, units, createdAt: Date.parse(sponsored.createdAt), sponsored };
     writeStorage(BOOKING_KEY + id, JSON.stringify(booking));
     storageOperation((storage) => storage.removeItem(ORDER_DRAFT_KEY));
