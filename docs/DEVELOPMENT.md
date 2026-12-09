@@ -100,6 +100,26 @@ Clearing browser data removes local booking records. The demo does not share lod
 
 The faucet dispenses 25 DUSD per wallet per UTC day and caps total daily distribution at 500 DUSD. Checkout requests expire after 20 minutes. The Worker signs up to 100 sponsored transactions per UTC day. If a claim or payment fails, verify the RPC connection, the sponsor's SOL and DUSD reserves, and the buyer's DUSD balance before retrying. [Finalized faucet example](https://explorer.solana.com/tx/3cD7xStYssngfEW5Fb8JjNMSN6ugHfnbVCR75er7sRr8gNCbtpNYDTp1Zo92suuj9fbC322KEBt3WBA4BTfAEukW?cluster=devnet) · [Finalized sponsored payment example](https://explorer.solana.com/tx/3x7HnMLMZ74cYD5yu8AEfmEMSdqTj96VmAXeGTj2DgLEEt3TnoUH377mEcqiiiNvrozH9qdjdiSxBGM4i3Gbvshm?cluster=devnet).
 
+## Deploy the escrow program on Devnet
+
+The native Solana program lives in [programs/dusd-escrow](../programs/dusd-escrow/README.md). Build it with the Agave SBF toolchain. Use a Devnet deployment payer, a program keypair whose public key matches `declare_id!`, and a separate upgrade authority. The variables ending in `_KEYPAIR` below are paths to local keypair files.
+
+```sh
+cargo test --locked --manifest-path programs/dusd-escrow/Cargo.toml
+cargo build-sbf --manifest-path programs/dusd-escrow/Cargo.toml
+
+solana --url https://api.devnet.solana.com --keypair "$DANDI_DEPLOY_PAYER_KEYPAIR" program deploy \
+  --program-id "$DANDI_ESCROW_PROGRAM_KEYPAIR" \
+  --upgrade-authority "$DANDI_ESCROW_UPGRADE_KEYPAIR" \
+  programs/dusd-escrow/target/deploy/dusd_escrow.so
+
+solana --url https://api.devnet.solana.com program show "$DANDI_ESCROW_PROGRAM_ID"
+```
+
+The Worker uses the public `DANDI_ESCROW_PROGRAM_ID` to enable the escrow payment option. Its existing Devnet sponsor pays fees and signs demo host actions. The program ID keypair and upgrade authority stay outside the Worker. Verify that `GET /api/devnet/config` returns `escrowProgram` and that the configured program is executable on Devnet.
+
+To demonstrate the flow, pay with escrow and open **Host** at the bottom right of the same browser. Confirm check-in, wait 30 seconds after the on-chain check-in, and settle. Use a second deposit to demonstrate cancellation before check-in and a full refund. The browser holds a per-order authorization for these demo actions. **Host** can open without a wallet connection, and the Worker accepts only the authorization created with that booking.
+
 ## Deploy on Cloudflare Workers
 
 The project uses the `danditrip` Worker and the Durable Object migration in `wrangler.toml`. Configure the three required Worker settings above. The public RPC can throttle requests from Workerd, so set an authenticated HTTPS Devnet RPC endpoint for the hosted demo. The Worker verifies the RPC's Devnet genesis hash on connection. [Dandi Trip production site](https://danditrip.moaseoul.com/).

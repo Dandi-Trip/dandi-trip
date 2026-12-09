@@ -1,0 +1,183 @@
+import {
+  ASSOCIATED_TOKEN_PROGRAM_ID,
+  createAssociatedTokenAccountIdempotentInstruction,
+  createTransferCheckedInstruction,
+  getAssociatedTokenAddressSync,
+  TOKEN_2022_PROGRAM_ID,
+} from "@solana/spl-token";
+import {
+  Connection,
+  Keypair,
+  PublicKey,
+  Transaction,
+} from "@solana/web3.js";
+import bs58 from "bs58";
+import { DUSD_DECIMALS as DECIMALS, toUnits } from "../src/features/dusd";
+import type { DurableStorage, Env } from "./bindings";
+
+const DEVNET_RPC = "https://solana-devnet.api.onfinality.io/public";
+const BASE58_KEY = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
+export function parsePublicKey(value: unknown, requireOnCurve = true): PublicKey | undefined {
+  if (typeof value !== "string" || !BASE58_KEY.test(value)) return undefined;
+  try {
+    const key = new PublicKey(value);
+    return !requireOnCurve || PublicKey.isOnCurve(key.toBytes()) ? key : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function parseMint(env: Env) {
+  if (!env.DANDI_DEVNET_MINT) return undefined;
+  try {
+    return new PublicKey(env.DANDI_DEVNET_MINT);
+  } catch {
+    return undefined;
+  }
+}
+
+function parseRecipient(env: Env) {
+  if (!env.DANDI_DEVNET_RECIPIENT) return undefined;
+  try {
+    return new PublicKey(env.DANDI_DEVNET_RECIPIENT);
+  } catch {
+    return undefined;
+  }
+}
+
+function parseSigner(env: Env) {
+  if (!env.DANDI_DEVNET_SIGNER_KEY) return undefined;
+  try {
+    const secret = JSON.parse(env.DANDI_DEVNET_SIGNER_KEY);
+    if (!Array.isArray(secret) || secret.length !== 64 || secret.some((byte) =>
+      !Number.isInteger(byte) || byte < 0 || byte > 255)) return undefined;
+    return Keypair.fromSecretKey(Uint8Array.from(secret));
+  } catch {
+    return undefined;
+  }
+}
+
+export function configured(env: Env) {
+  const mint = parseMint(env);
+  const recipient = parseRecipient(env);
+  const signer = parseSigner(env);
+  if (!mint || !recipient || !signer) return undefined;
+  if (mint.equals(recipient) || mint.equals(signer.publicKey) || recipient.equals(signer.publicKey)) return undefined;
+  return { mint, recipient, signer };
+}
+
+export type DevnetSettings = NonNullable<ReturnType<typeof configured>>;
+
+export function payerAta(mint: PublicKey, owner: PublicKey) {
+  return getAssociatedTokenAddressSync(mint, owner, false, TOKEN_2022_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID);
+}
+
+type Blockhash = { blockhash: string; lastValidBlockHeight: number };
+const RELAY_KEY = "relay-blockhash";
+const RELAY_FRESH_MS = 45_000;
+
+function parseBlockhash(value: Record<string, unknown> | undefined): Blockhash | undefined {
+  const blockhash = value?.blockhash;
+  const height = value?.lastValidBlockHeight;
+  if (typeof blockhash !== "string" || !BASE58_KEY.test(blockhash) || typeof height !== "number" ||
+    !Number.isSafeInteger(height) || height <= 0) return;
+  try {
+    if (bs58.decode(blockhash).length !== 32) return;
+  } catch {
+    return;
+  }
+  return { blockhash, lastValidBlockHeight: height };
+}
+
+export async function connectDevnet(env: Env) {
+  const endpoint = env.DANDI_DEVNET_RPC_URL ?? DEVNET_RPC;
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    throw new Error("invalid_rpc_endpoint");
+  }
+  const localDebugEndpoint = env.DANDI_DEVNET_DEBUG === "true" && url.protocol === "http:" &&
+    url.hostname === "127.0.0.1" && url.port.length > 0;
+  if ((!localDebugEndpoint && url.protocol !== "https:") || url.username || url.password || !url.hostname) {
+    throw new Error("invalid_rpc_endpoint");
+  }
+  const connection = new Connection(url.toString(), {
+    commitment: "confirmed",
+    httpAgent: false,
+    disableRetryOnRateLimit: true,
+    fetch: (input, init) => globalThis.fetch(input, { ...init, signal: AbortSignal.timeout(8_000) }),
+  });
+  const genesis = await connection.getGenesisHash();
+  if (genesis !== "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG") throw new Error("unexpected_cluster");
+  return connection;
+}
+
+function tokenTransfer(settings: DevnetSettings, recent: Blockhash, owner: PublicKey, recipient: PublicKey, amount: number, reference?: PublicKey) {
+  const { signer, mint } = settings;
+  const destination = payerAta(mint, recipient);
+  const createAccount = createAssociatedTokenAccountIdempotentInstruction(
+    signer.publicKey, destination, recipient, mint, TOKEN_2022_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID,
+  );
+  const transfer = createTransferCheckedInstruction(
+    payerAta(mint, owner), mint, destination, owner, toUnits(amount), DECIMALS, [], TOKEN_2022_PROGRAM_ID,
+  );
+  if (reference) transfer.keys.push({ pubkey: reference, isSigner: false, isWritable: false });
+  return new Transaction({ feePayer: signer.publicKey, ...recent }).add(createAccount, transfer);
+}
+
+export function buildFaucetTransfer(settings: DevnetSettings, recent: Blockhash, recipient: PublicKey, amount: number) {
+  const transaction = tokenTransfer(settings, recent, settings.signer.publicKey, recipient, amount);
+  transaction.sign(settings.signer);
+  return { raw: transaction.serialize(), signature: bs58.encode(transaction.signature!) };
+}
+
+type PaymentQuote = { reference: string; amount: number };
+
+export function buildSponsoredTransfer(settings: DevnetSettings, recent: Blockhash, buyer: PublicKey, quote: PaymentQuote) {
+  const transaction = tokenTransfer(settings, recent, buyer, settings.recipient, quote.amount, new PublicKey(quote.reference));
+  transaction.partialSign(settings.signer);
+  const raw = transaction.serialize({ requireAllSignatures: false, verifySignatures: true });
+  const signature = bs58.encode(transaction.signatures.find(({ publicKey }) => publicKey.equals(settings.signer.publicKey))!.signature!);
+  return { serialized: Buffer.from(raw).toString("base64"), signature };
+}
+
+export async function hasSuccessfulPayment(connection: Connection, order: PaymentQuote, mint: PublicKey, recipient: PublicKey) {
+  const reference = new PublicKey(order.reference);
+  const destination = payerAta(mint, recipient);
+  const signatures = await connection.getSignaturesForAddress(reference, { limit: 12 }, "confirmed");
+  for (const { signature, err } of signatures) {
+    if (err) continue;
+    const transaction = await connection.getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+    if (!transaction || transaction.meta?.err || !transaction.meta) continue;
+    const preTokenBalances = transaction.meta.preTokenBalances ?? [];
+    const postTokenBalances = transaction.meta.postTokenBalances ?? [];
+    const post = postTokenBalances.find((balance) => {
+      const key = transaction.transaction.message.getAccountKeys().get(balance.accountIndex);
+      return key?.equals(destination) && balance.mint === mint.toBase58() && balance.owner === recipient.toBase58() &&
+        balance.uiTokenAmount.decimals === DECIMALS && balance.programId === TOKEN_2022_PROGRAM_ID.toBase58();
+    });
+    if (!post) continue;
+    const pre = preTokenBalances.find((balance) => balance.accountIndex === post.accountIndex);
+    const increase = BigInt(post.uiTokenAmount.amount) - BigInt(pre?.uiTokenAmount.amount ?? "0");
+    if (increase === BigInt(toUnits(order.amount))) return true;
+  }
+  return false;
+}
+
+// The browser provides a recent blockhash when the Worker cannot reach Devnet RPC.
+export async function rememberRelayedBlockhash(storage: DurableStorage, body: Record<string, unknown> | undefined) {
+  const supplied = parseBlockhash(body);
+  if (supplied) await storage.put(RELAY_KEY, { ...supplied, at: Date.now() });
+  return supplied;
+}
+
+export async function relayedBlockhash(storage: DurableStorage, body: Record<string, unknown>) {
+  const supplied = await rememberRelayedBlockhash(storage, body);
+  if (supplied) return supplied;
+  const cached = await storage.get<Blockhash & { at: number }>(RELAY_KEY);
+  if (cached && Date.now() - cached.at < RELAY_FRESH_MS) {
+    return { blockhash: cached.blockhash, lastValidBlockHeight: cached.lastValidBlockHeight };
+  }
+}

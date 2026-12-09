@@ -84,7 +84,7 @@ export function WalletChooser({ choice, disabled }: { choice: WalletChoice; disa
   );
 }
 
-function MethodOption({ selected, onSelect, icon, title, detail, children, disabled }: {
+export function MethodOption({ selected, onSelect, icon, title, detail, children, disabled }: {
   selected: boolean; onSelect: () => void; icon: ReactNode; title: string; detail: string; children?: ReactNode; disabled?: boolean;
 }) {
   return (

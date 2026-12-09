@@ -2,8 +2,8 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { Keypair, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
 import bs58 from "bs58";
-import { sendWalletPayment, type PaymentAccount, type PaymentWallet } from "../src/features/wallet";
-import { DEVNET_CHAIN, DEVNET_RPC } from "../src/features/solana";
+import { sendWalletPayment, type PaymentAccount, type PaymentWallet } from "../../src/features/wallet";
+import { DEVNET_CHAIN, DEVNET_RPC } from "../../src/features/solana";
 
 test("sponsored wallet checkout refuses a wallet-rewritten blockhash before broadcast", async (context) => {
   const sponsor = Keypair.generate();

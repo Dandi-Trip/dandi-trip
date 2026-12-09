@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { decodeTransferCheckedInstruction, TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
 import { Keypair, Transaction } from "@solana/web3.js";
-import { DevnetState } from "../worker/index";
-import { MemoryStorage, createWorker, offCurveReference } from "./support/worker";
+import { DevnetState } from "../../worker/index";
+import { MemoryStorage, createWorker, offCurveReference } from "../support/worker";
 
 test("order endpoint uses the published listing price and a bounded hold", async () => {
   const { worker, signer, recipient, mint } = createWorker();
@@ -44,6 +45,49 @@ test("order endpoint uses the published listing price and a bounded hold", async
   const metadata = await worker.fetch(new Request(`https://danditrip.example/api/devnet/pay/${order.id}`));
   assert.equal(metadata.status, 200);
   assert.equal((await metadata.json() as { label: string }).label, "Dandi Trip");
+});
+
+test("the escrow deposit and a host action sign only for the authorized browser capability", async () => {
+  const program = Keypair.generate().publicKey;
+  const { worker, signer } = createWorker({ DANDI_DEVNET_RPC_URL: "unreachable", DANDI_ESCROW_PROGRAM_ID: program.toBase58() });
+  const buyer = Keypair.generate().publicKey;
+  const reference = Keypair.generate().publicKey;
+  const blockhash = Keypair.generate().publicKey.toBase58();
+  const hostCapability = "01".repeat(32);
+  const hostCapabilityHash = Buffer.from(await crypto.subtle.digest("SHA-256", Uint8Array.from(Buffer.from(hostCapability, "hex")))).toString("hex");
+  const request = (path: string, body: object) => worker.fetch(new Request(`https://danditrip.example/api/devnet/${path}`, {
+    method: "POST", body: JSON.stringify(body),
+  }));
+  const orderResponse = await request("orders", {
+    listingId: "gwangan-window", checkIn: "2090-01-01", checkOut: "2090-01-02", guests: 1,
+    reference: reference.toBase58(), blockhash, lastValidBlockHeight: 1000, mode: "escrow", hostCapabilityHash,
+  });
+  assert.equal(orderResponse.status, 201);
+  const order = await orderResponse.json() as { id: string; escrow: { program: string; address: string } };
+  assert.deepEqual(Object.keys(order.escrow).sort(), ["address", "program"]);
+  assert.equal(order.escrow.program, program.toBase58());
+
+  const depositResponse = await request(`pay/${order.id}`, { account: buyer.toBase58() });
+  assert.equal(depositResponse.status, 200);
+  const deposit = Transaction.from(Buffer.from((await depositResponse.json() as { transaction: string }).transaction, "base64"));
+  assert.ok(deposit.verifySignatures(false));
+  assert.equal(deposit.instructions.length, 1);
+  assert.ok(deposit.instructions[0].programId.equals(program));
+  assert.equal(deposit.instructions[0].data.readBigUInt64LE(33), 1_800_000n);
+
+  const path = `escrow/${order.id}`;
+  const denied = await request(path, { action: "checkin", hostCapability: "02".repeat(32) });
+  assert.equal(denied.status, 403);
+  const authorized = await request(path, { action: "checkin", hostCapability });
+  assert.equal(authorized.status, 200);
+  const signed = await authorized.json() as { transaction: string };
+  const action = Transaction.from(Buffer.from(signed.transaction, "base64"));
+  assert.ok(action.verifySignatures());
+  assert.ok(action.feePayer?.equals(signer.publicKey));
+  assert.ok(action.instructions[0].programId.equals(program));
+  assert.deepEqual([...action.instructions[0].data], [1]);
+  const retry = await request(path, { action: "checkin", hostCapability });
+  assert.deepEqual(await retry.json(), signed);
 });
 
 test("order endpoint rejects unknown stays and invalid guest counts", async () => {
@@ -114,4 +158,41 @@ test("faucet signs with a browser-relayed blockhash when the Worker can't reach 
     method: "POST", body: JSON.stringify({ blockhash: "bad" }),
   }));
   assert.equal(relay.status, 400);
+});
+
+test("the Solana Pay endpoint returns the same partially signed DUSD payment on retry", async () => {
+  const { worker, signer, mint } = createWorker({ DANDI_DEVNET_RPC_URL: "unreachable" });
+  const buyer = Keypair.generate();
+  const reference = offCurveReference();
+  const blockhash = Keypair.generate().publicKey.toBase58();
+  const post = (path: string, body: object) => worker.fetch(new Request(`https://danditrip.example/api/devnet/${path}`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  }));
+  const response = await post("orders", {
+    listingId: "gwangan-window", checkIn: "2090-01-01", checkOut: "2090-01-02", guests: 2,
+    reference, blockhash, lastValidBlockHeight: 1000,
+  });
+  assert.equal(response.status, 201);
+  const { id } = await response.json() as { id: string };
+  const payment = await post(`pay/${id}`, { account: buyer.publicKey.toBase58() });
+  assert.equal(payment.status, 200);
+  const { transaction: encoded } = await payment.json() as { transaction: string };
+  const transaction = Transaction.from(Buffer.from(encoded, "base64"));
+  assert.equal(transaction.recentBlockhash, blockhash);
+  assert.ok(transaction.feePayer?.equals(signer.publicKey));
+  assert.ok(transaction.verifySignatures(false));
+  const buyerSignature = transaction.signatures.find(({ publicKey }) => publicKey.equals(buyer.publicKey));
+  assert.ok(buyerSignature);
+  assert.equal(buyerSignature.signature, null);
+  const transfer = decodeTransferCheckedInstruction(transaction.instructions[1], TOKEN_2022_PROGRAM_ID);
+  assert.ok(transfer.keys.mint.pubkey.equals(mint));
+  assert.equal(transfer.data.amount, 1_800_000n);
+  assert.equal(transaction.instructions[1].keys.at(-1)?.pubkey.toBase58(), reference);
+
+  const retry = await post(`pay/${id}`, { account: buyer.publicKey.toBase58() });
+  assert.equal(retry.status, 200);
+  assert.equal((await retry.json() as { transaction: string }).transaction, encoded);
+  const anotherWallet = await post(`pay/${id}`, { account: Keypair.generate().publicKey.toBase58() });
+  assert.equal(anotherWallet.status, 409);
+  assert.deepEqual(await anotherWallet.json(), { error: "order_already_claimed" });
 });

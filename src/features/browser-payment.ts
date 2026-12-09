@@ -12,15 +12,17 @@ import {
   SolanaJSONRPCError,
   Transaction,
   TransactionMessage,
+  TransactionInstruction,
   type Finality,
-  type TransactionInstruction,
   type VersionedTransactionResponse,
 } from "@solana/web3.js";
 import bs58 from "bs58";
+import { Buffer } from "buffer";
 import { ReservationError } from "./checkout-errors";
 import { matchesPayment, type ExpectedPayment, type PaymentProof } from "./payment-proof";
 import { DUSD_DECIMALS as DECIMALS, DUSD_UNITS } from "./dusd";
 import { DEVNET_RPC } from "./solana";
+import { decodeEscrowState, deriveEscrowAddress, escrowDepositInstruction } from "../lib/escrow-instructions";
 
 export type BrowserPaymentOrder = {
   recipient: string;
@@ -28,11 +30,11 @@ export type BrowserPaymentOrder = {
   total: number;
   createdAt: string;
   expiresAt: string;
-  sponsored: { mint: string; feePayer: string };
+  sponsored: { mint: string; feePayer: string; mode?: "direct" | "escrow"; escrow?: { program: string; address: string } };
 };
 
 type Payment = { signature: string; finalized: boolean };
-type PaymentIntent = ExpectedPayment & { program: PublicKey; feePayer: string };
+type PaymentIntent = ExpectedPayment & { program: PublicKey; feePayer: string; merchant: PublicKey; escrow?: { program: PublicKey; address: PublicKey } };
 const CLOCK_SKEW_SECONDS = 30;
 const REFERENCE_RESULTS = 8;
 
@@ -81,15 +83,31 @@ function expectedPayment(order: BrowserPaymentOrder): PaymentIntent {
   const program = TOKEN_2022_PROGRAM_ID;
   if (Number.isFinite(starts) && expires > starts && Number.isSafeInteger(units) && units > 0 && Math.abs(units - scaled) < 0.000001) {
     try {
+      const reference = new PublicKey(order.reference);
+      const sponsor = new PublicKey(feePayer);
+      const mintAddress = new PublicKey(mint);
+      const merchant = new PublicKey(order.recipient);
+      let escrow: PaymentIntent["escrow"];
+      if (order.sponsored?.mode === "escrow") {
+        if (!order.sponsored.escrow) throw new Error("Missing escrow details");
+        const escrowProgram = new PublicKey(order.sponsored.escrow.program);
+        const address = new PublicKey(order.sponsored.escrow.address);
+        if (!deriveEscrowAddress(escrowProgram, sponsor, reference).equals(address)) throw new Error("Invalid escrow PDA");
+        escrow = { program: escrowProgram, address };
+      } else if (order.sponsored?.escrow) {
+        throw new Error("Unexpected escrow details");
+      }
       return {
-        destination: getAssociatedTokenAddressSync(new PublicKey(mint), new PublicKey(order.recipient), false, program).toBase58(),
-        mint: new PublicKey(mint).toBase58(),
+        destination: getAssociatedTokenAddressSync(mintAddress, escrow?.address ?? merchant, Boolean(escrow), program).toBase58(),
+        mint: mintAddress.toBase58(),
         program,
-        feePayer: new PublicKey(feePayer).toBase58(),
-        reference: new PublicKey(order.reference).toBase58(),
+        feePayer: sponsor.toBase58(),
+        merchant,
+        reference: reference.toBase58(),
         units,
         starts: Math.floor(starts / 1000) - CLOCK_SKEW_SECONDS,
         expires: Math.floor(expires / 1000),
+        escrow,
       };
     } catch {
       // Fall through for an invalid reference.
@@ -187,6 +205,7 @@ async function findPayment(
   signature?: string,
   signal?: AbortSignal,
 ): Promise<Payment | undefined> {
+  if (expected.escrow) return findEscrowPayment(rpc, expected, signature, signal);
   if (signature !== undefined) {
     assertSignature(signature);
     const finalized = await checkTransfer(rpc, signature, "finalized", expected, recipient, signal);
@@ -220,6 +239,114 @@ async function findPayment(
     observed = { signature: candidate.signature, finalized };
   }
   return observed;
+}
+
+function escrowDeposit(transaction: VersionedTransactionResponse, expected: PaymentIntent, buyer?: PublicKey) {
+  const escrow = expected.escrow;
+  if (!escrow || !expected.feePayer) return;
+  const args = transaction.meta?.loadedAddresses ? { accountKeysFromLookups: transaction.meta.loadedAddresses } : undefined;
+  let instructions: TransactionInstruction[];
+  try {
+    instructions = TransactionMessage.decompile(transaction.transaction.message, args).instructions;
+  } catch {
+    return;
+  }
+  if (instructions.length !== 1) return;
+  const instruction = instructions[0];
+  if (!instruction.programId.equals(escrow.program) || instruction.data.length !== 41 || instruction.data[0] !== 0 ||
+      !instruction.data.subarray(1, 33).every((byte, index) => byte === new PublicKey(expected.reference).toBytes()[index]) ||
+      new DataView(instruction.data.buffer, instruction.data.byteOffset, instruction.data.byteLength).getBigUint64(33, true) !== BigInt(expected.units)) return;
+  const payer = instruction.keys[1]?.pubkey;
+  if (!payer || (buyer && !buyer.equals(payer))) return;
+  try {
+    const approved = escrowDepositInstruction({
+      program: escrow.program,
+      sponsor: new PublicKey(expected.feePayer),
+      buyer: payer,
+      merchant: expected.merchant,
+      mint: new PublicKey(expected.mint),
+      reference: new PublicKey(expected.reference),
+      units: BigInt(expected.units),
+    });
+    if (!approved.data.every((byte, index) => byte === instruction.data[index]) || approved.keys.length !== instruction.keys.length ||
+        !approved.keys.every((key, index) => key.pubkey.equals(instruction.keys[index].pubkey) &&
+          key.isSigner === instruction.keys[index].isSigner && key.isWritable === instruction.keys[index].isWritable)) return;
+  } catch {
+    return;
+  }
+  return { buyer: payer, merchant: instruction.keys[2]?.pubkey };
+}
+
+function hasEscrowFundingTransfer(transaction: VersionedTransactionResponse, expected: PaymentIntent, buyer: PublicKey) {
+  const { meta } = transaction;
+  const escrow = expected.escrow;
+  if (!meta || !escrow) return false;
+  const args = meta.loadedAddresses ? { accountKeysFromLookups: meta.loadedAddresses } : undefined;
+  const keys = transaction.transaction.message.getAccountKeys(args);
+  const source = getAssociatedTokenAddressSync(new PublicKey(expected.mint), buyer, false, TOKEN_2022_PROGRAM_ID);
+  const matches = (meta.innerInstructions ?? []).flatMap(({ instructions }) => instructions).filter((compiled) => {
+    if ("program" in compiled || !("programIdIndex" in compiled)) return false;
+    const programId = keys.get(compiled.programIdIndex);
+    if (!programId?.equals(TOKEN_2022_PROGRAM_ID)) return false;
+    const instructionKeys = compiled.accounts.map((index) => ({ pubkey: keys.get(index)!, isSigner: false, isWritable: false }));
+    if (instructionKeys.some(({ pubkey }) => !pubkey)) return false;
+    try {
+      const decoded = decodeTransferCheckedInstruction(new TransactionInstruction({
+        programId,
+        keys: instructionKeys,
+        data: Buffer.from(bs58.decode(compiled.data)),
+      }), TOKEN_2022_PROGRAM_ID);
+      return decoded.keys.source.pubkey.equals(source) && decoded.keys.destination.pubkey.toBase58() === expected.destination &&
+        decoded.keys.mint.pubkey.toBase58() === expected.mint && decoded.keys.owner.pubkey.equals(buyer) &&
+        decoded.data.amount === BigInt(expected.units) && decoded.data.decimals === DECIMALS;
+    } catch {
+      return false;
+    }
+  });
+  return matches.length === 1;
+}
+
+async function checkEscrowPayment(rpc: Connection, signature: string, expected: PaymentIntent, signal?: AbortSignal): Promise<"missing" | "invalid" | "valid"> {
+  const escrow = expected.escrow;
+  if (!escrow || !expected.feePayer) return "invalid";
+  const transaction = await callDevnet(() => rpc.getTransaction(signature, { commitment: "finalized", maxSupportedTransactionVersion: 0 }), signal);
+  if (!transaction) return "missing";
+  const meta = transaction.meta;
+  if (transaction.transaction.signatures[0] !== signature || transaction.meta?.err || !transaction.blockTime ||
+      transaction.blockTime < expected.starts || transaction.blockTime > expected.expires || !meta) return "invalid";
+  const deposit = escrowDeposit(transaction, expected);
+  if (!deposit?.merchant) return "invalid";
+  const account = await callDevnet(() => rpc.getAccountInfo(escrow.address, "finalized"), signal);
+  if (!account || !account.owner.equals(escrow.program)) return "invalid";
+  const state = decodeEscrowState(account.data);
+  if (!state || !state.reference.equals(new PublicKey(expected.reference)) || !state.sponsor.equals(new PublicKey(expected.feePayer)) ||
+      !state.buyer.equals(deposit.buyer) || !state.merchant.equals(deposit.merchant) || !state.mint.equals(new PublicKey(expected.mint)) ||
+      state.units !== BigInt(expected.units) || !["funded", "checked-in", "settled"].includes(state.status) ||
+      !hasEscrowFundingTransfer(transaction, expected, deposit.buyer)) return "invalid";
+  const keys = transaction.transaction.message.getAccountKeys(meta.loadedAddresses ? { accountKeysFromLookups: meta.loadedAddresses } : undefined);
+  const vault = expected.destination;
+  const after = meta.postTokenBalances?.filter((item) => keys.get(item.accountIndex)?.toBase58() === vault && item.mint === expected.mint && item.owner === escrow.address.toBase58());
+  if (!after || after.length !== 1 || after[0].uiTokenAmount.decimals !== DECIMALS || BigInt(after[0].uiTokenAmount.amount) !== BigInt(expected.units)) return "invalid";
+  const before = meta.preTokenBalances?.find((item) => item.accountIndex === after[0].accountIndex);
+  if (before && BigInt(after[0].uiTokenAmount.amount) - BigInt(before.uiTokenAmount.amount) !== BigInt(expected.units)) return "invalid";
+  return "valid";
+}
+
+async function findEscrowPayment(rpc: Connection, expected: PaymentIntent, signature?: string, signal?: AbortSignal): Promise<Payment | undefined> {
+  const escrow = expected.escrow;
+  if (!escrow) return;
+  if (signature !== undefined) {
+    assertSignature(signature);
+    const result = await checkEscrowPayment(rpc, signature, expected, signal);
+    if (result === "valid") return { signature, finalized: true };
+    if (result === "invalid") throw new ReservationError("확정된 에스크로 결제가 이 예약과 일치하지 않아요.", "The finalized escrow payment doesn't match this booking.", 422);
+    return;
+  }
+  const candidates = await callDevnet(() => rpc.getSignaturesForAddress(escrow.address, { limit: REFERENCE_RESULTS }, "finalized"), signal);
+  for (const candidate of candidates) {
+    if (candidate.err || (typeof candidate.blockTime === "number" && (candidate.blockTime < expected.starts || candidate.blockTime > expected.expires))) continue;
+    if (await checkEscrowPayment(rpc, candidate.signature, expected, signal) === "valid") return { signature: candidate.signature, finalized: true };
+  }
 }
 
 export async function findBrowserPayment(order: BrowserPaymentOrder, signature?: string, signal?: AbortSignal) {
@@ -268,7 +395,17 @@ export function verifySponsoredTransaction(order: BrowserPaymentOrder, wallet: s
     if (!provided.recentBlockhash || !provided.signatures[0]?.signature || provided.signatures[1]?.signature) {
       throw new Error("Invalid signature slots");
     }
-    const approved = buildPayment(expected, order.recipient, payer, sponsor, provided.recentBlockhash);
+    const approved = expected.escrow
+      ? new Transaction({ feePayer: sponsor, recentBlockhash: provided.recentBlockhash }).add(escrowDepositInstruction({
+        program: expected.escrow.program,
+        sponsor,
+        buyer: payer,
+        merchant: expected.merchant,
+        mint: new PublicKey(expected.mint),
+        reference: new PublicKey(expected.reference),
+        units: BigInt(expected.units),
+      }))
+      : buildPayment(expected, order.recipient, payer, sponsor, provided.recentBlockhash);
     if (!provided.serializeMessage().equals(approved.serializeMessage()) || !provided.verifySignatures(false)) {
       throw new Error("Invalid sponsored message");
     }
