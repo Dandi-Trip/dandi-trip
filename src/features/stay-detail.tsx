@@ -7,7 +7,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { CheckoutDialog } from "./checkout";
+import { CheckoutDialog, PriceDetails } from "./checkout";
 import { getLocallyUnavailable } from "./checkout-service";
 import { translateListing, type Listing } from "./listings";
 import { useLanguage } from "./language";
@@ -42,6 +42,7 @@ export function StayDetail({ listing, searchHref, initialPhoto, checkIn, checkOu
   const [activeSection, setActiveSection] = useState<typeof sections[number]["id"]>(initialPhoto ? "photos" : "overview");
   const photos = [{ src: listing.image, alt: display.alt }, ...display.photos];
   const selected = photos[photo] ?? photos[0];
+  const nights = Math.max(0, Math.round((Date.parse(departure) - Date.parse(arrival)) / 86_400_000)) || 0;
 
   function movePhoto(direction: number) {
     setPhoto((current) => (current + direction + photos.length) % photos.length);
@@ -153,8 +154,9 @@ export function StayDetail({ listing, searchHref, initialPhoto, checkIn, checkOu
               </select><ChevronDown size={15} /></span>
             </label>
             {error && <p className="search-error" role="alert">{text("이 브라우저에서 이미 예약한 날짜예요. 다른 날짜를 선택해 주세요.", "These dates overlap a booking in this browser. Choose different dates.")}</p>}
-            <Button type="submit" variant="highlight">{text("예약하기", "Book now")}</Button>
-            <p className="detail-payment-note">{text("Solana Devnet DUSD 테스트 결제", "Solana Devnet DUSD test payment")}</p>
+            <Button type="submit" variant="highlight" className="booking-cta h-12 text-base">{text("예약하기", "Reserve")}</Button>
+            <p className="detail-payment-note">{text("아직 결제되지 않아요", "You won't be charged yet")}</p>
+            {nights > 0 ? <PriceDetails nightly={listing.price} nights={nights} className="border-t border-border pt-3" /> : null}
           </form>
         </aside>
       </div>
