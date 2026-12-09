@@ -459,3 +459,37 @@
   .brand-wordmark { width: 5.5rem; }
   .language-switch { gap: .1rem; }
 }
+
+/* Booking flow */
+.booking-cta { transition: transform .12s ease, background-color .15s ease, box-shadow .15s ease; box-shadow: 0 2px 0 #0b1e3626; }
+.booking-cta:active:not(:disabled) { transform: translateY(1px) scale(.985); box-shadow: none; }
+.booking-step { position: relative; }
+.booking-step:not(:last-child)::before { content: ""; position: absolute; left: calc(1.125rem - 1px); top: 2.45rem; bottom: .35rem; width: 2px; background: var(--border); transition: background-color .3s ease; }
+.booking-step[data-state="done"]::before { background: var(--primary); }
+.booking-step-mark { border-color: var(--border); color: var(--muted-foreground); background: var(--card); transition: all .3s ease; }
+.booking-step[data-state="active"] .booking-step-mark { border-color: var(--primary); color: var(--primary); background: var(--secondary); animation: booking-pulse 1.6s ease-out infinite; }
+.booking-step[data-state="done"] .booking-step-mark { border-color: var(--primary); color: var(--primary-foreground); background: var(--primary); animation: booking-pop .35s ease-out; }
+.booking-step[data-state="failed"] .booking-step-mark { border-color: var(--destructive); color: var(--destructive); }
+.booking-step[data-state="todo"] > span:last-child { color: var(--muted-foreground); }
+.booking-check { animation: booking-pop .5s cubic-bezier(.2, 1.4, .4, 1) both; box-shadow: 0 0 0 8px var(--secondary); }
+.booking-confetti { position: absolute; inset: 0; pointer-events: none; }
+.booking-confetti i { position: absolute; left: 50%; top: 3rem; width: .5rem; height: .75rem; background: var(--brand-yellow); opacity: 0; animation: booking-burst 1.1s ease-out .15s forwards; }
+.booking-confetti i:nth-child(3n) { background: var(--primary); }
+.booking-confetti i:nth-child(3n+1) { background: var(--brand-sky); }
+.booking-confetti i:nth-child(1) { --x: -9rem; --y: -1rem; --r: 120deg; }
+.booking-confetti i:nth-child(2) { --x: 9rem; --y: -2rem; --r: -140deg; }
+.booking-confetti i:nth-child(3) { --x: -7rem; --y: 4rem; --r: 200deg; }
+.booking-confetti i:nth-child(4) { --x: 7rem; --y: 5rem; --r: -90deg; }
+.booking-confetti i:nth-child(5) { --x: -11rem; --y: 2rem; --r: 60deg; }
+.booking-confetti i:nth-child(6) { --x: 11rem; --y: 1rem; --r: -60deg; }
+.booking-confetti i:nth-child(7) { --x: -4rem; --y: -3rem; --r: 300deg; }
+.booking-confetti i:nth-child(8) { --x: 4rem; --y: -3.5rem; --r: -250deg; }
+.booking-confetti i:nth-child(9) { --x: -6rem; --y: 7rem; --r: 150deg; }
+.booking-confetti i:nth-child(10) { --x: 6rem; --y: 7.5rem; --r: -170deg; }
+.booking-confetti i:nth-child(11) { --x: -13rem; --y: 5rem; --r: 90deg; }
+.booking-confetti i:nth-child(12) { --x: 13rem; --y: 6rem; --r: -110deg; }
+.booking-confetti i:nth-child(13) { --x: -2rem; --y: 8rem; --r: 40deg; }
+.booking-confetti i:nth-child(14) { --x: 2rem; --y: 8.5rem; --r: -40deg; }
+@keyframes booking-pop { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes booking-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 35%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
+@keyframes booking-burst { 0% { opacity: 1; transform: translate(-50%, 0) rotate(0); } 100% { opacity: 0; transform: translate(calc(-50% + var(--x)), var(--y)) rotate(var(--r)); } }

@@ -19,7 +19,7 @@ const endpoint = "/api/devnet";
 const publicKey = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const orderId = /^[a-z\d_-]{1,128}$/i;
 const errors = new Map<string, [string, string]>([
-  ["invalid_account", ["Solana Devnet 지갑 계정을 확인해 주세요.", "Check that you're using your Solana Devnet wallet account."]],
+  ["invalid_account", ["이 지갑 계정으로는 결제할 수 없어요. 사이트 운영 지갑이 아닌 다른 Devnet 계정을 선택해 주세요.", "This wallet account can't pay. Choose a Devnet account other than the site's operator wallet."]],
   ["order_not_found", ["결제 주문을 찾을 수 없어요.", "This payment order could not be found."]],
   ["order_expired", ["이 예약의 결제 시간이 끝났어요.", "The payment window for this booking has ended."]],
   ["order_already_claimed", ["이 결제 QR을 처음 열었던 지갑으로 계속해 주세요.", "Continue with the wallet that first requested this payment."]],
