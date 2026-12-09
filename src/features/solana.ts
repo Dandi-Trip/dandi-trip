@@ -1,6 +1,10 @@
 export const DEVNET_RPC = "https://api.devnet.solana.com";
 export const DEVNET_CHAIN = "solana:devnet";
 
+export function explorerTxUrl(signature: string) {
+  return `https://explorer.solana.com/tx/${encodeURIComponent(signature)}?cluster=devnet`;
+}
+
 async function devnetCall(method: string, params: unknown[], timeout = 8_000) {
   const response = await fetch(DEVNET_RPC, {
     method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(timeout),

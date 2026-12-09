@@ -13,10 +13,10 @@ import {
   type TransactionInstruction,
 } from "@solana/web3.js";
 import bs58 from "bs58";
+import { DUSD_DECIMALS as DECIMALS, DUSD_UNITS, toUnits } from "../src/features/dusd";
 import { listings } from "../src/features/listings";
 
 const DEVNET_RPC = "https://solana-devnet.api.onfinality.io/public";
-const DECIMALS = 6;
 const HOLD_MS = 20 * 60_000;
 const FAUCET_AMOUNT = 25;
 const FAUCET_DAILY_TOTAL = 500;
@@ -201,8 +201,8 @@ function orderAmount(listingId: unknown, checkIn: unknown, checkOut: unknown, gu
   const departure = dateNumber(checkOut);
   if (!listing || !Number.isFinite(arrival) || !(departure > arrival) || departure - arrival > 30 * 86_400_000 ||
       typeof guests !== "number" || !Number.isInteger(guests) || guests < 1 || guests > listing.guests) return undefined;
-  const units = Math.round(listing.price * 10 ** DECIMALS) * ((departure - arrival) / 86_400_000);
-  return Number.isSafeInteger(units) && units > 0 ? units / 10 ** DECIMALS : undefined;
+  const units = toUnits(listing.price) * ((departure - arrival) / 86_400_000);
+  return Number.isSafeInteger(units) && units > 0 ? units / DUSD_UNITS : undefined;
 }
 
 function payerAta(mint: PublicKey, owner: PublicKey) {
@@ -273,7 +273,7 @@ async function hasSuccessfulPayment(connection: Connection, order: Order, mint: 
     if (!post) continue;
     const pre = preTokenBalances.find((balance) => balance.accountIndex === post.accountIndex);
     const increase = BigInt(post.uiTokenAmount.amount) - BigInt(pre?.uiTokenAmount.amount ?? "0");
-    if (increase === BigInt(Math.round(order.amount * 10 ** DECIMALS))) return true;
+    if (increase === BigInt(toUnits(order.amount))) return true;
   }
   return false;
 }
@@ -399,7 +399,7 @@ export class DevnetState {
         settings.signer.publicKey, tokenAccount, recipient, settings.mint, TOKEN_2022_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID,
       ));
       transaction.add(createTransferCheckedInstruction(treasury, settings.mint, tokenAccount, settings.signer.publicKey,
-        FAUCET_AMOUNT * 10 ** DECIMALS, DECIMALS, [], TOKEN_2022_PROGRAM_ID));
+        toUnits(FAUCET_AMOUNT), DECIMALS, [], TOKEN_2022_PROGRAM_ID));
       transaction.sign(settings.signer);
       const raw = transaction.serialize();
       const signature = bs58.encode(transaction.signature!);
@@ -527,7 +527,7 @@ export class DevnetState {
     const source = payerAta(settings.mint, account);
     if (connection) {
       const sourceBalance = await connection.getTokenAccountBalance(source).catch(() => undefined);
-      if (!sourceBalance || BigInt(sourceBalance.value.amount) < BigInt(Math.round(order.amount * 10 ** DECIMALS))) {
+      if (!sourceBalance || BigInt(sourceBalance.value.amount) < BigInt(toUnits(order.amount))) {
         return fail("insufficient_token_balance", 422);
       }
     }
@@ -581,7 +581,7 @@ export class DevnetState {
         settings.signer.publicKey, destination, settings.recipient, settings.mint, TOKEN_2022_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID,
       ));
       const transfer = createTransferCheckedInstruction(source, settings.mint, destination, account,
-        Math.round(order.amount * 10 ** DECIMALS), DECIMALS, [], TOKEN_2022_PROGRAM_ID);
+        toUnits(order.amount), DECIMALS, [], TOKEN_2022_PROGRAM_ID);
       referenceInstruction(transfer, reference);
       transaction.add(transfer);
       transaction.partialSign(settings.signer);

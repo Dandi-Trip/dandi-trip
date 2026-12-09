@@ -19,6 +19,7 @@ import {
 import bs58 from "bs58";
 import { ReservationError } from "./checkout-errors";
 import { matchesPayment, type ExpectedPayment, type PaymentProof } from "./payment-proof";
+import { DUSD_DECIMALS as DECIMALS, DUSD_UNITS } from "./dusd";
 import { DEVNET_RPC } from "./solana";
 
 export type BrowserPaymentOrder = {
@@ -32,7 +33,6 @@ export type BrowserPaymentOrder = {
 
 type Payment = { signature: string; finalized: boolean };
 type PaymentIntent = ExpectedPayment & { program: PublicKey; feePayer: string };
-const DECIMALS = 6;
 const CLOCK_SKEW_SECONDS = 30;
 const REFERENCE_RESULTS = 8;
 
@@ -75,7 +75,7 @@ async function callDevnet<T>(operation: () => Promise<T>, signal?: AbortSignal):
 function expectedPayment(order: BrowserPaymentOrder): PaymentIntent {
   const starts = Date.parse(order.createdAt);
   const expires = Date.parse(order.expiresAt);
-  const scaled = order.total * 10 ** DECIMALS;
+  const scaled = order.total * DUSD_UNITS;
   const units = Math.round(scaled);
   const { mint, feePayer } = order.sponsored;
   const program = TOKEN_2022_PROGRAM_ID;

@@ -111,7 +111,8 @@ sequenceDiagram
 |---|---|
 | `src/app` | 페이지 경로 (홈, 부산 숙소 목록, 숙소 상세) |
 | `src/features/stay-*` | 숙소 목록, 상세, 달력, 홈 화면 |
-| `src/features/checkout.tsx` | 결제 화면, 진행 단계, 영수증, 내 예약 |
+| `src/features/checkout/` | 결제 화면 모듈: `checkout-dialog`(확인 및 결제), `payment-progress`(승인·QR·확정 단계), `receipt`(영수증), `bookings`(내 예약·이어서 결제), `price`(요금표), `wallet-choice`(결제 수단·지갑 연결), `format`(표시 형식) |
+| `src/features/dusd.ts` | DUSD 단위 변환과 숙박 금액 계산 (Worker와 화면이 같은 함수를 씀) |
 | `src/features/checkout-service.ts` | 주문·결제·예약 확정 흐름 조율 |
 | `src/features/devnet-checkout.ts` | Worker 주문·결제 API 클라이언트 |
 | `src/features/browser-payment.ts` · `payment-proof.ts` | 블록체인 결제 조회와 검증 |
