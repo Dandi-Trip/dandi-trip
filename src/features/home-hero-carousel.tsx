@@ -16,7 +16,7 @@ const slides = [
   // Room photos widened to 21:9 with Higgsfield outpainting; served from the Higgsfield CDN.
   { desktop: "https://d2ol7oe51mr4n9.cloudfront.net/user_36yB36hIBlJ6F3xGLM5jyNI4cpx/a59c60ed-4d4e-484e-a116-96f6edf8c15f.webp", credit: "generated" },
   { desktop: "https://d2ol7oe51mr4n9.cloudfront.net/user_36yB36hIBlJ6F3xGLM5jyNI4cpx/f9075126-ef16-4a87-af18-8ec5599919a8.webp", credit: "generated" },
-  { desktop: "/stays/haeundae.webp", credit: "generated" },
+  { desktop: "https://d2ol7oe51mr4n9.cloudfront.net/user_36yB36hIBlJ6F3xGLM5jyNI4cpx/dd91a7e0-8f7b-4fb3-ac98-d01176de310f.webp", credit: "generated" },
 ] as const;
 
 const swipeThreshold = 45;
