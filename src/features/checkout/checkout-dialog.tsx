@@ -112,7 +112,7 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
                     <h2 id="policy-title" className="text-xl font-bold">{text("결제 전에 확인해 주세요", "Before you pay")}</h2>
                     <ul className="grid gap-2 text-sm leading-relaxed text-muted-foreground">
                       <li className="flex gap-2"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />{text("Solana Devnet 테스트 결제예요. 실제 돈은 나가지 않아요.", "This is a Solana Devnet test payment. No real money moves.")}</li>
-                      <li className="flex gap-2"><Clock3 className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />{text("결제가 블록체인에서 최종 확정되면 예약이 바로 확정돼요. 보통 15초 안팎 걸려요.", "Your booking is confirmed once the payment is final on Solana, usually in about 15 seconds.")}</li>
+                      <li className="flex gap-2"><Clock3 className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />{text("결제가 블록체인에서 최종 확정되면 예약이 바로 확정돼요.", "Your booking is confirmed as soon as the payment is final on Solana.")}</li>
                       <li className="flex gap-2"><ReceiptText className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />{text("예약 기록과 영수증은 이 브라우저의 '내 예약'에 저장돼요.", "Your booking and receipt are saved under My bookings in this browser.")}</li>
                     </ul>
                   </section>

@@ -125,20 +125,6 @@
   text-shadow: 0 1px 4px #071727;
 }
 
-.credit {
-  display: block;
-  position: absolute;
-  top: calc(100% + .35rem);
-  right: 0;
-  width: max-content;
-  max-width: min(20rem, calc(100vw - 1.3rem));
-  padding: .6rem .75rem;
-  border: var(--frame);
-  background: var(--card);
-  color: var(--primary);
-  box-shadow: var(--frame-shadow);
-  font-size: .8rem;
-}
 
 @media (prefers-reduced-motion: reduce) {
   .photo,
