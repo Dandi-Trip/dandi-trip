@@ -8,8 +8,8 @@ import {
 } from "@solana/spl-token";
 import { Keypair, PublicKey, Transaction, type Finality } from "@solana/web3.js";
 import bs58 from "bs58";
-import { findBrowserPayment, verifySponsoredTransaction } from "../src/features/browser-payment";
-import { DEVNET_RPC } from "../src/features/solana";
+import { findBrowserPayment, verifySponsoredTransaction } from "../../src/features/browser-payment";
+import { DEVNET_RPC } from "../../src/features/solana";
 
 const blockhash = PublicKey.default.toBase58();
 

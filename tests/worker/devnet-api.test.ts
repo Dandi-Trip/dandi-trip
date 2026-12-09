@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { decodeTransferCheckedInstruction, TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
 import { Keypair, Transaction } from "@solana/web3.js";
-import { DevnetState } from "../worker/index";
-import { MemoryStorage, createWorker, offCurveReference } from "./support/worker";
+import { DevnetState } from "../../worker/index";
+import { MemoryStorage, createWorker, offCurveReference } from "../support/worker";
 
 test("order endpoint uses the published listing price and a bounded hold", async () => {
   const { worker, signer, recipient, mint } = createWorker();
@@ -114,4 +115,41 @@ test("faucet signs with a browser-relayed blockhash when the Worker can't reach 
     method: "POST", body: JSON.stringify({ blockhash: "bad" }),
   }));
   assert.equal(relay.status, 400);
+});
+
+test("the Solana Pay endpoint returns the same partially signed DUSD payment on retry", async () => {
+  const { worker, signer, mint } = createWorker({ DANDI_DEVNET_RPC_URL: "unreachable" });
+  const buyer = Keypair.generate();
+  const reference = offCurveReference();
+  const blockhash = Keypair.generate().publicKey.toBase58();
+  const post = (path: string, body: object) => worker.fetch(new Request(`https://danditrip.example/api/devnet/${path}`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  }));
+  const response = await post("orders", {
+    listingId: "gwangan-window", checkIn: "2090-01-01", checkOut: "2090-01-02", guests: 2,
+    reference, blockhash, lastValidBlockHeight: 1000,
+  });
+  assert.equal(response.status, 201);
+  const { id } = await response.json() as { id: string };
+  const payment = await post(`pay/${id}`, { account: buyer.publicKey.toBase58() });
+  assert.equal(payment.status, 200);
+  const { transaction: encoded } = await payment.json() as { transaction: string };
+  const transaction = Transaction.from(Buffer.from(encoded, "base64"));
+  assert.equal(transaction.recentBlockhash, blockhash);
+  assert.ok(transaction.feePayer?.equals(signer.publicKey));
+  assert.ok(transaction.verifySignatures(false));
+  const buyerSignature = transaction.signatures.find(({ publicKey }) => publicKey.equals(buyer.publicKey));
+  assert.ok(buyerSignature);
+  assert.equal(buyerSignature.signature, null);
+  const transfer = decodeTransferCheckedInstruction(transaction.instructions[1], TOKEN_2022_PROGRAM_ID);
+  assert.ok(transfer.keys.mint.pubkey.equals(mint));
+  assert.equal(transfer.data.amount, 1_800_000n);
+  assert.equal(transaction.instructions[1].keys.at(-1)?.pubkey.toBase58(), reference);
+
+  const retry = await post(`pay/${id}`, { account: buyer.publicKey.toBase58() });
+  assert.equal(retry.status, 200);
+  assert.equal((await retry.json() as { transaction: string }).transaction, encoded);
+  const anotherWallet = await post(`pay/${id}`, { account: Keypair.generate().publicKey.toBase58() });
+  assert.equal(anotherWallet.status, 409);
+  assert.deepEqual(await anotherWallet.json(), { error: "order_already_claimed" });
 });

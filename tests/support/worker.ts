@@ -1,5 +1,6 @@
 import { Keypair, PublicKey } from "@solana/web3.js";
-import { DevnetState } from "../../worker/index";
+import type { Env } from "../../worker/bindings";
+import workerEntry, { DevnetState } from "../../worker/index";
 
 export class MemoryStorage {
   private readonly values = new Map<string, unknown>();
@@ -26,14 +27,16 @@ export function createWorker(extra: { DANDI_DEVNET_RPC_URL?: string } = {}) {
   const recipient = Keypair.generate();
   const mint = Keypair.generate().publicKey;
   const storage = new MemoryStorage();
-  const worker = new DevnetState({ storage }, {
+  const env: Env = {
     ASSETS: { fetch: async () => new Response("static") },
-    DEVNET_STATE: {} as never,
+    DEVNET_STATE: { idFromName: (name) => name, get: () => state },
     DANDI_DEVNET_MINT: mint.toBase58(),
     DANDI_DEVNET_RECIPIENT: recipient.publicKey.toBase58(),
     DANDI_DEVNET_SIGNER_KEY: JSON.stringify(Array.from(signer.secretKey)),
     ...extra,
-  });
+  };
+  const state = new DevnetState({ storage }, env);
+  const worker = { fetch: (request: Request) => workerEntry.fetch(request, env) };
   return { worker, storage, signer, recipient, mint };
 }
 

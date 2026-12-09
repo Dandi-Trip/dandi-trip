@@ -1,0 +1,229 @@
+import { DUSD_UNITS, toUnits } from "../src/features/dusd";
+import { listings } from "../src/features/listings";
+import type { DurableObjectState, Env } from "./bindings";
+import { buildSponsoredTransfer, connectDevnet, hasSuccessfulPayment, parsePublicKey, payerAta, relayedBlockhash, rememberRelayedBlockhash, type DevnetSettings } from "./devnet";
+import { fail, json, readJson } from "./http";
+
+const HOLD_MS = 20 * 60_000;
+const SPONSOR_CLAIM_LEASE_MS = 30_000;
+const SPONSORED_DAILY_LIMIT = 100;
+const ORDER_DAILY_LIMIT = 1000;
+const PAYMENT_MESSAGE = "Pay Dandi Trip with Devnet DUSD. Network fees are sponsored.";
+const ICON = "https://danditrip.moaseoul.com/brand/dandi-trip-wordmark.webp";
+const BLOCKHASH_LIFETIME = 150;
+
+type Order = {
+  id: string;
+  listingId: string;
+  checkIn: string;
+  checkOut: string;
+  guests: number;
+  reference: string;
+  amount: number;
+  createdAt: string;
+  expiresAt: string;
+  payer?: string;
+  transaction?: string;
+  transactionSignature?: string;
+  lastValidBlockHeight?: number;
+  building?: boolean;
+  buildingAt?: number;
+  buildingCountKey?: string;
+};
+
+function storageKey(id: string) {
+  return `order:${id}`;
+}
+
+function dateNumber(value: unknown) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
+  const time = Date.parse(`${value}T00:00:00.000Z`);
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value ? time : NaN;
+}
+
+function orderAmount(listingId: unknown, checkIn: unknown, checkOut: unknown, guests: unknown) {
+  const listing = listings.find((item) => item.id === listingId);
+  const arrival = dateNumber(checkIn);
+  const departure = dateNumber(checkOut);
+  if (!listing || !Number.isFinite(arrival) || !(departure > arrival) || departure - arrival > 30 * 86_400_000 ||
+      typeof guests !== "number" || !Number.isInteger(guests) || guests < 1 || guests > listing.guests) return undefined;
+  const units = toUnits(listing.price) * ((departure - arrival) / 86_400_000);
+  return Number.isSafeInteger(units) && units > 0 ? units / DUSD_UNITS : undefined;
+}
+
+export async function createOrder(request: Request, settings: DevnetSettings, storage: DurableObjectState["storage"]) {
+    const body = await readJson(request);
+    if (!body) return fail("invalid_json", 400);
+    await rememberRelayedBlockhash(storage, body);
+    const amount = orderAmount(body.listingId, body.checkIn, body.checkOut, body.guests);
+    const reference = parsePublicKey(body.reference, false);
+    if (amount === undefined || !reference) return fail("invalid_order", 400);
+    if (reference.equals(settings.mint) || reference.equals(settings.recipient) || reference.equals(settings.signer.publicKey)) {
+      return fail("invalid_order", 400);
+    }
+    const now = Date.now();
+    const order: Order = {
+      id: crypto.randomUUID(),
+      listingId: body.listingId as string,
+      checkIn: body.checkIn as string,
+      checkOut: body.checkOut as string,
+      guests: body.guests as number,
+      reference: reference.toBase58(),
+      amount,
+      createdAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + HOLD_MS).toISOString(),
+    };
+    const reservation = await storage.transaction(async (tx) => {
+      const referenceKey = `reference:${order.reference}`;
+      const existingId = await tx.get<string>(referenceKey);
+      if (existingId) {
+        const existing = await tx.get<Order>(storageKey(existingId));
+        if (existing && existing.listingId === order.listingId && existing.checkIn === order.checkIn &&
+            existing.checkOut === order.checkOut && existing.guests === order.guests) return { order: existing };
+        return { error: "reference_already_used" };
+      }
+      const dayKey = `orders:${order.createdAt.slice(0, 10)}`;
+      const count = await tx.get<number>(dayKey) ?? 0;
+      if (count >= ORDER_DAILY_LIMIT) return { error: "order_daily_limit" };
+      await tx.put(storageKey(order.id), order);
+      await tx.put(referenceKey, order.id);
+      await tx.put(dayKey, count + 1);
+      return { order };
+    });
+    if (!("order" in reservation)) {
+      const error = "error" in reservation ? reservation.error : "order_create_failed";
+      return fail(error, error === "order_daily_limit" ? 429 : 409);
+    }
+    const stored = reservation.order!;
+    const payUrl = `solana:${new URL(`/api/devnet/pay/${stored.id}`, request.url).toString()}`;
+    return json({
+      id: stored.id, mint: settings.mint.toBase58(), recipient: settings.recipient.toBase58(),
+      feePayer: settings.signer.publicKey.toBase58(), amount: stored.amount, payUrl,
+      createdAt: stored.createdAt, expiresAt: stored.expiresAt,
+    }, stored.id === order.id ? 201 : 200);
+  }
+
+export async function handlePaymentRequest(request: Request, id: string, settings: DevnetSettings, storage: DurableObjectState["storage"], env: Env) {
+  const order = await storage.get<Order>(storageKey(id));
+  if (!order) return fail("order_not_found", 404);
+  if (request.method === "GET") return json({ label: "Dandi Trip", icon: ICON });
+  if (request.method === "POST") return createPayment(request, order, settings, storage, env);
+  return fail("method_not_allowed", 405);
+}
+
+async function createPayment(request: Request, order: Order, settings: DevnetSettings, storage: DurableObjectState["storage"], env: Env) {
+  const body = await readJson(request);
+  if (!body) return fail("invalid_json", 400);
+  const account = parsePublicKey(body.account);
+  if (!account) return fail("invalid_account", 400);
+  if (account.equals(settings.signer.publicKey) || account.equals(settings.recipient)) return fail("invalid_account", 400);
+  if (Date.now() >= Date.parse(order.expiresAt)) return fail("order_expired", 409);
+
+  const connection = await connectDevnet(env).catch(() => undefined);
+  const relayed = connection ? undefined : await relayedBlockhash(storage, body);
+  if (!connection && !relayed) return fail("devnet_unavailable", 503);
+  if (connection) {
+    const paid = await hasSuccessfulPayment(connection, order, settings.mint, settings.recipient).catch(() => undefined);
+    if (paid === undefined) return fail("devnet_unavailable", 503);
+    if (paid) return fail("payment_already_received", 409);
+  }
+  const priorOrder = await storage.get<Order>(storageKey(order.id));
+  if (priorOrder?.payer && priorOrder.payer !== account.toBase58()) return fail("order_already_claimed", 409);
+  if (priorOrder?.transaction && priorOrder.lastValidBlockHeight !== undefined && priorOrder.transactionSignature && relayed) {
+    if (priorOrder.lastValidBlockHeight > relayed.lastValidBlockHeight - BLOCKHASH_LIFETIME) {
+      return json({ transaction: priorOrder.transaction, message: PAYMENT_MESSAGE });
+    }
+  } else if (connection && priorOrder?.transaction && priorOrder.lastValidBlockHeight !== undefined && priorOrder.transactionSignature) {
+    const result = await Promise.all([
+      connection.getBlockHeight("confirmed"),
+      connection.getSignatureStatuses([priorOrder.transactionSignature], { searchTransactionHistory: true }),
+    ]).catch(() => undefined);
+    if (!result) return fail("devnet_unavailable", 503);
+    const [height, statuses] = result;
+    const status = statuses.value[0];
+    if ((!status && height <= priorOrder.lastValidBlockHeight) || (status && !status.err)) {
+      return json({ transaction: priorOrder.transaction, message: PAYMENT_MESSAGE });
+    }
+  }
+  const source = payerAta(settings.mint, account);
+  if (connection) {
+    const sourceBalance = await connection.getTokenAccountBalance(source).catch(() => undefined);
+    if (!sourceBalance || BigInt(sourceBalance.value.amount) < BigInt(toUnits(order.amount))) {
+      return fail("insufficient_token_balance", 422);
+    }
+  }
+  const observedSignature = priorOrder?.transactionSignature;
+
+  const claim = await storage.transaction(async (tx) => {
+    const current = await tx.get<Order>(storageKey(order.id));
+    if (!current) return { error: "order_not_found" } as const;
+    if (current.transaction) {
+      if (current.payer !== account.toBase58()) return { error: "order_already_claimed" } as const;
+      if (current.transactionSignature !== observedSignature) return { transaction: current.transaction } as const;
+    }
+    const now = Date.now();
+    if (current.building && now - (current.buildingAt ?? now) < SPONSOR_CLAIM_LEASE_MS) {
+      return { error: "payment_request_in_progress" } as const;
+    }
+    if (current.payer && current.payer !== account.toBase58()) return { error: "order_already_claimed" } as const;
+    const countKey = `sponsored:${new Date().toISOString().slice(0, 10)}`;
+    if (current.building && current.buildingCountKey) {
+      const previousCount = await tx.get<number>(current.buildingCountKey) ?? 1;
+      await tx.put(current.buildingCountKey, Math.max(0, previousCount - 1));
+    }
+    const count = await tx.get<number>(countKey) ?? 0;
+    if (count >= SPONSORED_DAILY_LIMIT) {
+      current.building = false;
+      delete current.buildingAt;
+      delete current.buildingCountKey;
+      await tx.put(storageKey(order.id), current);
+      return { error: "sponsor_daily_limit" } as const;
+    }
+    current.payer = account.toBase58();
+    current.building = true;
+    current.buildingAt = now;
+    current.buildingCountKey = countKey;
+    delete current.transaction;
+    delete current.transactionSignature;
+    delete current.lastValidBlockHeight;
+    await tx.put(storageKey(order.id), current);
+    await tx.put(countKey, count + 1);
+    return { claimed: true, countKey } as const;
+  });
+  if ("error" in claim && claim.error) return fail(claim.error, claim.error === "sponsor_daily_limit" ? 429 : 409);
+  if ("transaction" in claim) return json({ transaction: claim.transaction, message: PAYMENT_MESSAGE });
+
+  try {
+    const recent = connection ? await connection.getLatestBlockhash("confirmed") : relayed!;
+    const { lastValidBlockHeight } = recent;
+    const { serialized, signature: transactionSignature } = buildSponsoredTransfer(settings, recent, account, order);
+    const saved = await storage.transaction(async (tx) => {
+      const current = await tx.get<Order>(storageKey(order.id));
+      if (!current || current.payer !== account.toBase58() || !current.building) return false;
+      current.transaction = serialized;
+      current.transactionSignature = transactionSignature;
+      current.lastValidBlockHeight = lastValidBlockHeight;
+      current.building = false;
+      delete current.buildingAt;
+      delete current.buildingCountKey;
+      await tx.put(storageKey(order.id), current);
+      return true;
+    });
+    if (!saved) return fail("order_claim_lost", 409);
+    return json({ transaction: serialized, message: PAYMENT_MESSAGE });
+  } catch {
+    await storage.transaction(async (tx) => {
+      const current = await tx.get<Order>(storageKey(order.id));
+      if (current?.payer === account.toBase58() && current.building) {
+        delete current.payer;
+        current.building = false;
+        delete current.buildingAt;
+        delete current.buildingCountKey;
+        await tx.put(storageKey(order.id), current);
+      }
+      const count = await tx.get<number>(claim.countKey) ?? 1;
+      await tx.put(claim.countKey, Math.max(0, count - 1));
+    });
+    return fail("payment_transaction_failed", 502);
+  }
+}
