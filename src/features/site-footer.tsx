@@ -27,7 +27,7 @@ export function SiteFooter() {
           </div>
         </div>
       </section>
-      <div className="footer-bar"><div className="wrap footer-inner"><span><Image src="/icon.png" width={21} height={21} alt="" /> Dandi Trip</span><span>{text("부산 해커톤 데모 · Solana Devnet", "Busan hackathon demo · Solana Devnet")}</span></div></div>
+      <div className="footer-bar"><div className="wrap footer-inner"><span><Image src="/icon.png" width={21} height={21} alt="" /> Dandi Trip</span><span>{text("부산 해커톤 데모 · Solana Devnet", "Busan hackathon demo · Solana Devnet")}</span><a className="footer-credit" href="https://visitbusan.net/archive/dataSearch/view.nm?dataSid=METADATA004935">{text("배너 사진: 광안대교 야경 · 부산광역시 권기학(2019) · 공공누리 제1유형", "Banner photo: Gwangan Bridge at night · Busan Metropolitan City / Kwon Gi-hak (2019) · KOGL Type 1")}</a></div></div>
     </footer>
   );
 }

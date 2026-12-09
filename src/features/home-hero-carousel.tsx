@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Info, Pause, Play } from "lucide-react";
+import { Pause, Play } from "lucide-react";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "./language";
@@ -97,7 +97,6 @@ export function HomeHeroCarousel() {
     setActiveSlide((current) => (current + offset + slides.length) % slides.length);
   }
 
-  const currentSlide = slides[activeSlide];
   const pauseAutomatic = paused || (reducedMotion && !motionOverride);
   const pauseLabel = pauseAutomatic
     ? text("자동 넘김 직접 켜기", "Enable automatic slides")
@@ -176,18 +175,6 @@ export function HomeHeroCarousel() {
           }}
         >{pauseAutomatic ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}</Button>
       </div>
-      <details className="home-photo-info">
-        <summary aria-label={text("배너 사진 출처", "Banner photo credit")} title={text("배너 사진 출처", "Banner photo credit")}>
-          <Info size={17} aria-hidden="true" />
-        </summary>
-        {currentSlide.credit === "panorama" ? (
-          <a href="https://visitbusan.net/archive/dataSearch/view.nm?dataSid=METADATA004935">
-            {text("광안대교 야경 · 부산광역시 권기학(2019) · 공공누리 제1유형", "Gwangan Bridge at night · Busan Metropolitan City / Kwon Gi-hak (2019) · KOGL Type 1")}
-          </a>
-        ) : (
-          <span className={styles.credit}>{text("부산 풍경 · Dandi Trip 생성 이미지", "Busan scenery · Dandi Trip generated image")}</span>
-        )}
-      </details>
     </>
   );
 }
