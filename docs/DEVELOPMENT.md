@@ -1,0 +1,121 @@
+# Dandi Trip developer guide
+
+This guide covers local development, Devnet token setup, Worker configuration, and deployment. For the step-by-step judge walkthrough in Korean, see the [main README](../README.md).
+
+A Korean and English booking demo for three fictional stays in Busan. Next.js exports the frontend to `out/`. Cloudflare Workers handles the Devnet faucet and sponsored Solana Pay requests. Bookings and public receipts are stored in the current browser's `localStorage`. A Durable Object keeps payment requests and rate limits consistent across Worker instances.
+
+## Run locally
+
+Use Node.js 22.13 or later and install the pinned dependencies.
+
+```sh
+npm ci
+npm run dev -- --hostname 127.0.0.1
+```
+
+Open [the frontend on localhost](http://127.0.0.1:3000) to preview the UI. The home banner cycles through four Busan scenes every five seconds. Drag across the desktop banner, swipe horizontally on touch screens, or select a photo along the progress bar. The pause button sits beside the slide counter. Reduced-motion preferences pause autoplay until you enable it.
+
+To exercise the faucet and checkout, configure the [Worker settings](#configure-the-worker) and run the exported site through Wrangler.
+
+```sh
+npm run build
+CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false npx wrangler dev --ip 127.0.0.1 --port 8787
+```
+
+Open [the Worker on localhost](http://127.0.0.1:8787). The same URL serves the homepage, API, and both payment paths. Once credentials are configured, the [local configuration endpoint](http://127.0.0.1:8787/api/devnet/config) shows the public mint, recipient, fee payer, and faucet amount. Restart Wrangler after editing `.dev.vars`.
+
+If a public RPC rejects requests from local Workerd, run the loopback relay in a separate terminal and restart the local Worker with the relay URL. The relay listens only on the development machine and forwards the supported methods to Solana Devnet.
+
+```sh
+node scripts/devnet-local-rpc.mjs
+```
+
+```sh
+CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false npx wrangler dev --local --ip 127.0.0.1 --port 8787 \
+  --var DANDI_DEVNET_DEBUG:true --var DANDI_DEVNET_RPC_URL:http://127.0.0.1:8896
+```
+
+## Configure the Devnet token
+
+DUSD is Dandi Trip's Devnet test token. It uses the standard SPL Token-2022 program with six decimals and the on-mint metadata extension. The site uses direct transfers to the booking recipient.
+
+The demo mint is `7i2L1n4jU3ydcbzQaQEiboB3JiN3F1yNpHHKXmowkJF4`. To issue a separate mint, follow the provisioning steps below. [View the demo mint on Devnet](https://explorer.solana.com/address/7i2L1n4jU3ydcbzQaQEiboB3JiN3F1yNpHHKXmowkJF4?cluster=devnet).
+
+Install the [Solana CLI and SPL Token CLI](https://solana.com/developers/docs/references/spl-token-cli). Use separate Devnet keypairs for the mint authority and the sponsor. The sponsor needs test SOL for network fees and associated token account rent. Fund the mint authority with test SOL for provisioning. Define `DANDI_MINT_AUTHORITY_KEYPAIR` as the local path to the mint authority keypair and `DANDI_SPONSOR_ADDRESS` as the sponsor's public address.
+
+Create the mint using the explicit Devnet RPC and Token-2022 program. Set `DANDI_MINT_ADDRESS` to the public mint address printed by the first command.
+
+```sh
+dandi_rpc=https://api.devnet.solana.com
+dandi_token_program=TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb
+spl-token --url "$dandi_rpc" --program-id "$dandi_token_program" --fee-payer "$DANDI_MINT_AUTHORITY_KEYPAIR" --owner "$DANDI_MINT_AUTHORITY_KEYPAIR" \
+  create-token --decimals 6 --enable-metadata
+
+spl-token --url "$dandi_rpc" --program-id "$dandi_token_program" --fee-payer "$DANDI_MINT_AUTHORITY_KEYPAIR" --owner "$DANDI_MINT_AUTHORITY_KEYPAIR" \
+  initialize-metadata "$DANDI_MINT_ADDRESS" "Dandi Test USD" DUSD https://danditrip.moaseoul.com/brand/dandi-test-usd.json
+
+spl-token --url "$dandi_rpc" --program-id "$dandi_token_program" --fee-payer "$DANDI_MINT_AUTHORITY_KEYPAIR" --owner "$DANDI_MINT_AUTHORITY_KEYPAIR" \
+  create-account "$DANDI_MINT_ADDRESS"
+spl-token --url "$dandi_rpc" --program-id "$dandi_token_program" --fee-payer "$DANDI_MINT_AUTHORITY_KEYPAIR" --owner "$DANDI_MINT_AUTHORITY_KEYPAIR" \
+  mint "$DANDI_MINT_ADDRESS" 1000
+spl-token --url "$dandi_rpc" --program-id "$dandi_token_program" --fee-payer "$DANDI_MINT_AUTHORITY_KEYPAIR" --owner "$DANDI_MINT_AUTHORITY_KEYPAIR" \
+  transfer "$DANDI_MINT_ADDRESS" 1000 "$DANDI_SPONSOR_ADDRESS" --fund-recipient --allow-unfunded-recipient
+```
+
+Keep the mint authority offline. The sponsor dispenses pre-minted DUSD from its Token-2022 associated token account. The sponsor also pays for checkout transaction fees and any missing merchant token account. Use a distinct recipient wallet for booking proceeds and monitor the sponsor's Devnet SOL and DUSD balances.
+
+## Configure the Worker
+
+| Worker setting | Value |
+| --- | --- |
+| `DANDI_DEVNET_MINT` | Public Token-2022 mint address |
+| `DANDI_DEVNET_RECIPIENT` | Public booking recipient wallet address |
+| `DANDI_DEVNET_SIGNER_KEY` | Worker Secret containing the sponsor's 64-byte Solana CLI keypair as a JSON array |
+| `DANDI_DEVNET_RPC_URL` | Optional HTTPS Devnet JSON-RPC endpoint. Store it as a Worker Secret when the URL includes an API credential. Without it the free public RPCs block Cloudflare's egress, so the browser relays a recent blockhash, the Worker only signs, and the browser submits the faucet transaction itself. |
+
+### Local secrets
+
+Create `.dev.vars` at the repository root and use the following layout. Replace the signer placeholder with the contents of the sponsor's Solana CLI JSON keypair file on one line. Restrict file access with `chmod 600 .dev.vars`. Git ignores this file.
+
+```dotenv
+DANDI_DEVNET_MINT=<public-mint-address>
+DANDI_DEVNET_RECIPIENT=<public-booking-recipient-address>
+DANDI_DEVNET_SIGNER_KEY=<sponsor-keypair-json-array>
+```
+
+Run `solana-keygen new --outfile "$DANDI_SPONSOR_KEYPAIR"` to create a dedicated sponsor keypair if needed. Set `DANDI_SPONSOR_KEYPAIR` to a local file path outside the Git checkout first. `solana-keygen pubkey "$DANDI_SPONSOR_KEYPAIR"` returns the public address to fund with Devnet SOL and DUSD. Use a second keypair file for `DANDI_MINT_AUTHORITY_KEYPAIR` if you are provisioning a new mint. The Worker only needs the sponsor keypair.
+
+### Cloudflare settings
+
+Open **Workers & Pages → danditrip → Settings → Variables and Secrets**. Add the mint and recipient as **Text** and set the signer and any credentialed RPC URL as **Secret**. A CLI alternative for setting the sponsor secret is `npx wrangler secret put DANDI_DEVNET_SIGNER_KEY < "$DANDI_SPONSOR_KEYPAIR"`. The secret command changes the remote Worker.
+
+## Try a Devnet payment
+
+1. Create a separate test buyer wallet and switch it to Devnet. The buyer can start with zero SOL. On another device, open **Faucet → Show QR to claim on phone** and scan the QR with your phone camera. The link opens the faucet on the phone. Connect a wallet or paste its address, then select **Get DUSD**. The faucet also accepts wallet address QR images directly. Use a site address your phone can reach to scan across devices.
+2. Wait for the faucet transfer to confirm, then open a stay and choose dates. Use a Devnet Wallet Standard browser extension with `solana:signTransaction` support or a mobile wallet that supports Solana Pay transaction requests on Devnet. Use an HTTPS site reachable from the phone for mobile QR checkout.
+3. Approve the DUSD transfer. The Worker signs first as fee payer. The guest's wallet approves the token transfer. The browser checks the finalized Devnet transfer against the booking reference, Token-2022 mint, recipient, amount and fee payer.
+4. Open **My bookings** in the same browser to check the saved booking or open its public transaction in the Devnet explorer.
+
+Clearing browser data removes local booking records. The demo does not share lodging inventory across browsers or devices. The Worker keeps the payment request state separately. Previously saved browser bookings can still be opened in their original payment currency.
+
+The faucet dispenses 25 DUSD per wallet per UTC day and caps total daily distribution at 500 DUSD. Checkout requests expire after 20 minutes. The Worker signs up to 100 sponsored transactions per UTC day. If a claim or payment fails, verify the RPC connection, the sponsor's SOL and DUSD reserves, and the buyer's DUSD balance before retrying. [Finalized faucet example](https://explorer.solana.com/tx/3cD7xStYssngfEW5Fb8JjNMSN6ugHfnbVCR75er7sRr8gNCbtpNYDTp1Zo92suuj9fbC322KEBt3WBA4BTfAEukW?cluster=devnet) · [Finalized sponsored payment example](https://explorer.solana.com/tx/3x7HnMLMZ74cYD5yu8AEfmEMSdqTj96VmAXeGTj2DgLEEt3TnoUH377mEcqiiiNvrozH9qdjdiSxBGM4i3Gbvshm?cluster=devnet).
+
+## Deploy on Cloudflare Workers
+
+The project uses the `danditrip` Worker and the Durable Object migration in `wrangler.toml`. Configure the three required Worker settings above. The public RPC can throttle requests from Workerd, so set an authenticated HTTPS Devnet RPC endpoint for the hosted demo. The Worker verifies the RPC's Devnet genesis hash on connection. [Dandi Trip production site](https://danditrip.moaseoul.com/).
+
+| Setting | Value |
+| --- | --- |
+| Build command | `npm run build` |
+| Deploy command | `npx wrangler deploy` |
+| Node.js version | 22, from `.node-version` |
+
+After configuring the Worker and deploying, check the Faucet and both checkout paths on Devnet. For UI changes, see [the design system](../DESIGN.md).
+
+Use the following checks before deployment.
+
+```sh
+npm test
+npm run build
+npx wrangler deploy --dry-run
+```
