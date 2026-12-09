@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Keypair, PublicKey, Transaction } from "@solana/web3.js";
+import { Keypair, Transaction } from "@solana/web3.js";
 import { DevnetState } from "../worker/index";
 import { MemoryStorage, createWorker, offCurveReference } from "./support/worker";
 

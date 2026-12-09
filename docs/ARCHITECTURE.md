@@ -130,8 +130,8 @@ sequenceDiagram
 | [`tests/worker.test.ts`](../tests/worker.test.ts) | 서버 가격 계산과 20분 홀드, 잘못된 주문 거부, Faucet 검증, RPC 차단 시 블록해시 전달 |
 | [`tests/sponsored-wallet.test.ts`](../tests/sponsored-wallet.test.ts) | 지갑이 블록해시를 바꾸면 전송 거부, 바뀌지 않은 거래만 전송 |
 | [`tests/payment.test.ts`](../tests/payment.test.ts) | 확정·reference·금액이 맞는 결제만 인정, 시간 밖 결제 거부 |
-| [`tests/payment-finality.test.ts`](../tests/payment-finality.test.ts) | 확정 대기 중 중복 결제 차단, Token-2022 송금과 대납 계정 확인, 결제 거래 준비(reference · 수령인), 요청 한도 처리 |
-| [`tests/reservations.test.ts`](../tests/reservations.test.ts) | 같은 주문 홀드 재사용, 만료 처리 |
+| [`tests/payment-finality.test.ts`](../tests/payment-finality.test.ts) | 확정 전 결제는 '기록됨'으로만 표시, Token-2022 송금과 대납 계정 확인, 요청 한도 처리 |
+| [`tests/reservations.test.ts`](../tests/reservations.test.ts) | 같은 주문 홀드 재사용, 만료 처리, 손상되거나 대납 주문이 없는 기록 거부 |
 
 ## 9. 알려진 한계와 다음 단계
 

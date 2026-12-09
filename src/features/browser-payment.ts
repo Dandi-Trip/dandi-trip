@@ -2,10 +2,8 @@ import {
   createAssociatedTokenAccountIdempotentInstruction,
   createTransferCheckedInstruction,
   decodeTransferCheckedInstruction,
-  decodeTransferInstruction,
   getAssociatedTokenAddressSync,
   TOKEN_2022_PROGRAM_ID,
-  TOKEN_PROGRAM_ID,
   TokenInstruction,
 } from "@solana/spl-token";
 import {
@@ -21,7 +19,7 @@ import {
 import bs58 from "bs58";
 import { ReservationError } from "./checkout-errors";
 import { matchesPayment, type ExpectedPayment, type PaymentProof } from "./payment-proof";
-import { DEMO_RECIPIENT, DEVNET_RPC, USDC_MINT } from "./solana";
+import { DEVNET_RPC } from "./solana";
 
 export type BrowserPaymentOrder = {
   recipient: string;
@@ -29,11 +27,11 @@ export type BrowserPaymentOrder = {
   total: number;
   createdAt: string;
   expiresAt: string;
-  sponsored?: { mint: string; feePayer: string };
+  sponsored: { mint: string; feePayer: string };
 };
 
 type Payment = { signature: string; finalized: boolean };
-type PaymentIntent = ExpectedPayment & { program: PublicKey; feePayer?: string };
+type PaymentIntent = ExpectedPayment & { program: PublicKey; feePayer: string };
 const DECIMALS = 6;
 const CLOCK_SKEW_SECONDS = 30;
 const REFERENCE_RESULTS = 8;
@@ -79,16 +77,15 @@ function expectedPayment(order: BrowserPaymentOrder): PaymentIntent {
   const expires = Date.parse(order.expiresAt);
   const scaled = order.total * 10 ** DECIMALS;
   const units = Math.round(scaled);
-  const mintAddress = order.sponsored?.mint ?? USDC_MINT;
-  const program = order.sponsored ? TOKEN_2022_PROGRAM_ID : TOKEN_PROGRAM_ID;
-  if ((order.sponsored ? mintAddress !== USDC_MINT : order.recipient === DEMO_RECIPIENT) && Number.isFinite(starts) && expires > starts &&
-      Number.isSafeInteger(units) && units > 0 && Math.abs(units - scaled) < 0.000001) {
+  const { mint, feePayer } = order.sponsored;
+  const program = TOKEN_2022_PROGRAM_ID;
+  if (Number.isFinite(starts) && expires > starts && Number.isSafeInteger(units) && units > 0 && Math.abs(units - scaled) < 0.000001) {
     try {
       return {
-        destination: getAssociatedTokenAddressSync(new PublicKey(mintAddress), new PublicKey(order.recipient), false, program).toBase58(),
-        mint: mintAddress,
+        destination: getAssociatedTokenAddressSync(new PublicKey(mint), new PublicKey(order.recipient), false, program).toBase58(),
+        mint: new PublicKey(mint).toBase58(),
         program,
-        feePayer: order.sponsored ? new PublicKey(order.sponsored.feePayer).toBase58() : undefined,
+        feePayer: new PublicKey(feePayer).toBase58(),
         reference: new PublicKey(order.reference).toBase58(),
         units,
         starts: Math.floor(starts / 1000) - CLOCK_SKEW_SECONDS,
@@ -103,14 +100,10 @@ function expectedPayment(order: BrowserPaymentOrder): PaymentIntent {
 
 function readTransfer(instruction: TransactionInstruction, expected: PaymentIntent) {
   if (!expected.program.equals(instruction.programId)) return;
-  const kind = instruction.data[0];
-  if (kind !== TokenInstruction.TransferChecked && (expected.feePayer || kind !== TokenInstruction.Transfer)) return;
+  if (instruction.data[0] !== TokenInstruction.TransferChecked) return;
   try {
-    const transfer = kind === TokenInstruction.TransferChecked
-      ? decodeTransferCheckedInstruction(instruction, expected.program)
-      : decodeTransferInstruction(instruction, expected.program);
-    if ("mint" in transfer.keys && transfer.keys.mint.pubkey.toBase58() !== expected.mint) return;
-    if ("decimals" in transfer.data && transfer.data.decimals !== DECIMALS) return;
+    const transfer = decodeTransferCheckedInstruction(instruction, expected.program);
+    if (transfer.keys.mint.pubkey.toBase58() !== expected.mint || transfer.data.decimals !== DECIMALS) return;
     const reference = transfer.keys.multiSigners.find(({ pubkey, isSigner, isWritable }) =>
       !isSigner && !isWritable && pubkey.toBase58() === expected.reference,
     );
@@ -134,7 +127,7 @@ function readProof(transaction: VersionedTransactionResponse, expected: PaymentI
   const { message } = transaction.transaction;
   const args = meta.loadedAddresses ? { accountKeysFromLookups: meta.loadedAddresses } : undefined;
   const keys = message.getAccountKeys(args);
-  if (expected.feePayer && keys.get(0)?.toBase58() !== expected.feePayer) return proof;
+  if (keys.get(0)?.toBase58() !== expected.feePayer) return proof;
   for (const after of meta.postTokenBalances) {
     const address = keys.get(after.accountIndex)?.toBase58();
     if (address !== expected.destination || after.mint !== expected.mint ||
@@ -239,7 +232,7 @@ function assertPaymentOpen(expiresAt: string): void {
   }
 }
 
-function parsePayer(value: string, recipient: string, feePayer?: string): PublicKey {
+function parsePayer(value: string, recipient: string, feePayer: string): PublicKey {
   if (value.length >= 32 && value.length <= 44) {
     try {
       const address = new PublicKey(value);
@@ -249,26 +242,6 @@ function parsePayer(value: string, recipient: string, feePayer?: string): Public
     }
   }
   throw new ReservationError("올바른 Solana 지갑 주소가 필요해요.", "Enter a valid Solana wallet address.", 400);
-}
-
-export async function buildBrowserPayment(order: BrowserPaymentOrder, wallet: string, signal?: AbortSignal): Promise<string> {
-  if (order.sponsored) throw new ReservationError("대납 결제 거래는 결제 서비스에서 만들어야 해요.", "The payment service must prepare the sponsored transaction.", 400);
-  const expected = expectedPayment(order);
-  assertPaymentOpen(order.expiresAt);
-  const payer = parsePayer(wallet, order.recipient);
-  const rpc = connectDevnet(signal);
-  const payment = await findPayment(rpc, expected, order.recipient, undefined, signal);
-  if (payment?.finalized) {
-    throw new ReservationError("이미 결제가 완료된 예약이에요.", "This reservation has already been paid.", 409);
-  }
-  if (payment) {
-    throw new ReservationError("전송된 결제를 확인하는 중이에요.", "We’re verifying the payment you submitted.", 409);
-  }
-
-  const { blockhash } = await callDevnet(() => rpc.getLatestBlockhash("confirmed"), signal);
-  assertPaymentOpen(order.expiresAt);
-  return buildPayment(expected, order.recipient, payer, payer, blockhash)
-    .serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64");
 }
 
 function buildPayment(expected: PaymentIntent, recipientAddress: string, payer: PublicKey, sponsor: PublicKey, blockhash: string) {
@@ -288,7 +261,6 @@ export function verifySponsoredTransaction(order: BrowserPaymentOrder, wallet: s
   const expected = expectedPayment(order);
   assertPaymentOpen(order.expiresAt);
   try {
-    if (!expected.feePayer) throw new Error("Missing sponsor");
     const sponsor = new PublicKey(expected.feePayer);
     const payer = parsePayer(wallet, order.recipient, expected.feePayer);
     const wire = Uint8Array.from(atob(transaction), (byte) => byte.charCodeAt(0));

@@ -1,10 +1,9 @@
 import bs58 from "bs58";
-import { buildBrowserPayment, findBrowserPayment, verifySponsoredTransaction } from "./browser-payment";
+import { findBrowserPayment, verifySponsoredTransaction } from "./browser-payment";
 import { CheckoutError, ReservationError } from "./checkout-errors";
 import { createSponsoredOrder, DUSD_MAX_NIGHTS, getSponsoredTransaction, newOrderReference, parseSponsoredOrder, type SponsoredOrder } from "./devnet-checkout";
 import type { Language } from "./language";
 import { listings } from "./listings";
-import { DEMO_RECIPIENT, USDC_MINT } from "./solana";
 
 export { CheckoutError, ReservationError } from "./checkout-errors";
 
@@ -27,10 +26,10 @@ export type Reservation = StaySelection & {
   status: "pending" | "confirmed" | "expired";
   signature?: string;
   paymentObserved?: boolean;
-  sponsored?: SponsoredOrder;
+  sponsored: SponsoredOrder;
 };
 
-type Booking = StaySelection & { id: string; reference: string; units: number; createdAt: number; sponsored?: SponsoredOrder };
+type Booking = StaySelection & { id: string; reference: string; units: number; createdAt: number; sponsored: SponsoredOrder };
 type Evidence = { reference: string; signature: string; finalized: boolean };
 
 const BOOKING_KEY = "dandi-trip.booking.v1.";
@@ -43,7 +42,8 @@ const HOLD_MS = 20 * 60_000;
 const FINALITY_GRACE_MS = 2 * 60_000;
 const DAY_MS = 86_400_000;
 const SEOUL_OFFSET_MS = 9 * 3_600_000;
-const USDC_UNITS = 1_000_000;
+// DUSD uses six decimals: 1 DUSD = 1,000,000 base units.
+const TOKEN_UNITS = 1_000_000;
 const ID = /^[a-f\d]{32}$/;
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]+$/;
 const UNCERTAIN = "uncertain";
@@ -134,7 +134,7 @@ function decodeBooking(payload: string): Booking {
     typeof createdAt !== "number" || !Number.isSafeInteger(createdAt) ||
     createdAt < 0 || createdAt + HOLD_MS > 8_640_000_000_000_000 ||
     arrival < Math.floor((createdAt + SEOUL_OFFSET_MS) / DAY_MS) * DAY_MS ||
-    (savedOrder !== undefined && (!sponsored || Date.parse(sponsored.createdAt) !== createdAt || sponsored.amount !== units / USDC_UNITS))
+    !sponsored || Date.parse(sponsored.createdAt) !== createdAt || sponsored.amount !== units / TOKEN_UNITS
   ) throw corruptRecord();
 
   return { id, listingId: listing.id, checkIn, checkOut, guests, reference, units, createdAt, sponsored };
@@ -160,21 +160,18 @@ function bookingView(booking: Booking, now = Date.now()): Reservation {
   const { units, createdAt, ...stay } = booking;
   const { id, reference, sponsored } = stay;
   const nights = (dateValue(booking.checkOut) - dateValue(booking.checkIn)) / DAY_MS;
-  const total = units / USDC_UNITS;
-  const expiresAt = sponsored ? Date.parse(sponsored.expiresAt) : createdAt + HOLD_MS;
+  const total = units / TOKEN_UNITS;
+  const expiresAt = Date.parse(sponsored.expiresAt);
   const evidence = readEvidence(id);
   if (evidence && evidence.reference !== reference) throw corruptRecord();
   const status = evidence?.finalized ? "confirmed" : now >= expiresAt + FINALITY_GRACE_MS ? "expired" : "pending";
-  const payment = new URLSearchParams({
-    amount: String(total), "spl-token": USDC_MINT, reference, label: "Dandi Trip", message: "Solana Devnet",
-  });
 
   return {
     ...stay,
     nights,
     total,
-    recipient: sponsored?.recipient ?? DEMO_RECIPIENT,
-    payUrl: sponsored?.payUrl ?? `solana:${DEMO_RECIPIENT}?${payment}`,
+    recipient: sponsored.recipient,
+    payUrl: sponsored.payUrl,
     createdAt: new Date(createdAt).toISOString(),
     expiresAt: new Date(expiresAt).toISOString(),
     status,
@@ -237,7 +234,7 @@ function validateSelection(selection: StaySelection, now: number) {
   if (nights > DUSD_MAX_NIGHTS) {
     throw new ReservationError(`한 번에 최대 ${DUSD_MAX_NIGHTS}박을 예약할 수 있어요.`, `You can book up to ${DUSD_MAX_NIGHTS} nights at a time.`, 400);
   }
-  const units = Math.round(listing.price * USDC_UNITS) * nights;
+  const units = Math.round(listing.price * TOKEN_UNITS) * nights;
   if (!Number.isSafeInteger(units) || units <= 0) {
     throw new ReservationError("예약 금액을 계산할 수 없어요.", "We couldn't calculate the booking total.", 400);
   }
@@ -258,14 +255,14 @@ export async function createReservation(selection: StaySelection, _language: Lan
     const { listingId, checkIn, checkOut, guests } = selection;
     const overlaps = overlappingBookings(checkIn, checkOut, now).filter((order) => order.listingId === listingId);
     const matching = overlaps.find((order) => order.status === "pending" && order.checkIn === checkIn && order.checkOut === checkOut && order.guests === guests);
-    if (matching?.sponsored && overlaps.length === 1) return matching;
+    if (matching && overlaps.length === 1) return matching;
     if (overlaps.length) {
       throw new ReservationError("이 브라우저에 날짜가 겹치는 예약이 있어요. 다른 날짜를 골라 주세요.", "This browser has a booking for overlapping dates. Choose different dates.", 409);
     }
 
     const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
     const reference = checkoutReference(selection, now);
-    const sponsored = await createSponsoredOrder(selection, reference, units / USDC_UNITS);
+    const sponsored = await createSponsoredOrder(selection, reference, units / TOKEN_UNITS);
     const booking = { id, listingId, checkIn, checkOut, guests, reference, units, createdAt: Date.parse(sponsored.createdAt), sponsored };
     writeStorage(BOOKING_KEY + id, JSON.stringify(booking));
     storageOperation((storage) => storage.removeItem(ORDER_DRAFT_KEY));
@@ -315,8 +312,8 @@ function assertPayable(order: Reservation) {
 export async function prepareWalletPayment(id: string, payer: string, language: Language) {
   const order = await getReservation(id, language);
   assertPayable(order);
-  const transaction = order.sponsored ? await getSponsoredTransaction(order.sponsored, payer) : await buildBrowserPayment(order, payer);
-  if (order.sponsored) verifySponsoredTransaction(order, payer, transaction);
+  const transaction = await getSponsoredTransaction(order.sponsored, payer);
+  verifySponsoredTransaction(order, payer, transaction);
   assertPayable(await getReservation(id, language));
   return transaction;
 }
@@ -352,10 +349,6 @@ export function saveSignature(id: string, signature: string) {
 
 export function isPaymentUncertain(id: string) {
   return readSubmission(id) === UNCERTAIN;
-}
-
-export function isPaymentInProgress(id: string) {
-  return paying.has(id);
 }
 
 export function markPaymentUncertain(id: string) {

@@ -4,7 +4,6 @@ import { Keypair, PublicKey } from "@solana/web3.js";
 import bs58 from "bs58";
 import { createReservation, getBookingIds, getLocallyUnavailable, getReservation, getSavedSignature, prepareWalletPayment, saveSignature } from "../src/features/checkout-service";
 import { listings } from "../src/features/listings";
-import { DEMO_RECIPIENT, USDC_MINT } from "../src/features/solana";
 
 function browserStorage() {
   const entries = new Map<string, string>();
@@ -106,12 +105,8 @@ test("browser checkout preserves the sponsored order and reuses an identical hol
 
   const old = { ...stay, id: "a".repeat(32), reference: booking.reference, units: 3_600_000, createdAt: now };
   browser.localStorage.setItem(`dandi-trip.booking.v1.${old.id}`, JSON.stringify(old));
-  const legacy = await getReservation(old.id, "en");
-  const legacyLink = new URL(legacy.payUrl);
-  assert.equal(legacy.sponsored, undefined);
-  assert.equal(legacy.recipient, DEMO_RECIPIENT);
-  assert.equal(legacyLink.searchParams.get("spl-token"), USDC_MINT);
-  assert.equal(legacyLink.searchParams.get("reference"), old.reference);
+  // Bookings saved before checkout became fee-sponsored have no Worker order and can't be paid any more.
+  await assert.rejects(getReservation(old.id, "en"), { english: "We couldn't read the booking saved in this browser." });
 
   available = true;
   interruptNextPlacement = true;

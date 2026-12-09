@@ -206,7 +206,7 @@ Node.js 22.13 이상이 필요해요.
 
 ```sh
 npm ci                                   # 의존성 설치
-npm test                                 # 단위 테스트 17개 실행
+npm test                                 # 단위 테스트 실행
 npm run dev -- --hostname 127.0.0.1      # http://127.0.0.1:3000 에서 화면 미리보기
 ```
 

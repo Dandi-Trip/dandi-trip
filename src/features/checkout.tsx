@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CalendarDays, CalendarPlus, Check, ChevronRight, CircleAlert, CircleCheck, Clock3, ExternalLink, LoaderCircle, Lock, QrCode, ReceiptText, ShieldCheck, Smartphone, Sparkles, Users, Wallet } from "lucide-react";
+import { ArrowLeft, CalendarDays, CalendarPlus, Check, ChevronRight, CircleAlert, CircleCheck, Clock3, ExternalLink, LoaderCircle, Lock, ReceiptText, ShieldCheck, Smartphone, Sparkles, Users, Wallet } from "lucide-react";
 import Image from "next/image";
 import QRCode from "qrcode";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -13,7 +13,6 @@ import {
   getBookingIds,
   getReservation,
   getSavedSignature,
-  isPaymentInProgress,
   isPaymentUncertain,
   markPaymentUncertain,
   observePayment,
@@ -46,9 +45,6 @@ const STATUS = {
 type Translate = ReturnType<typeof useLanguage>["text"];
 const locales = { ko: "ko-KR", en: "en-US" } satisfies Record<Language, string>;
 const seoulDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" });
-const deadlineOptions = {
-  timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "numeric", minute: "2-digit",
-} satisfies Intl.DateTimeFormatOptions;
 const stayDateOptions = {
   timeZone: "UTC", month: "short", day: "numeric", year: "numeric",
 } satisfies Intl.DateTimeFormatOptions;
@@ -86,53 +82,12 @@ function bookingName(id: string, language: Language, text: Translate) {
   return listing ? translateListing(listing, language).name : text("숙소 예약", "Stay booking");
 }
 
-function amount(value: number, sponsored = true) {
-  return `${amountFormatter.format(value)} ${sponsored ? "DUSD" : "USDC"}`;
+function amount(value: number) {
+  return `${amountFormatter.format(value)} DUSD`;
 }
 
 function locator(signature: string) {
   return `https://explorer.solana.com/tx/${encodeURIComponent(signature)}?cluster=devnet`;
-}
-
-function BookingAmount({ total, nights, nightly, sponsored = true }: { total: number; nights: number; nightly?: number; sponsored?: boolean }) {
-  const { text } = useLanguage();
-
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
-      <div className="grid gap-1">
-        <span className="text-sm font-semibold">{text("결제 금액", "Payment total")}</span>
-        <span className="text-xs text-muted-foreground">
-          {nightly !== undefined && `${amount(nightly, sponsored)} × `}{text(`${nights}박`, `${nights} ${nights === 1 ? "night" : "nights"}`)}
-        </span>
-      </div>
-      <strong className="text-xl font-semibold tracking-tight tabular-nums">{amount(total, sponsored)}</strong>
-    </div>
-  );
-}
-
-function NetworkHelp({ sponsored }: { sponsored: boolean }) {
-  const { text } = useLanguage();
-
-  return (
-    <div className="flex gap-3 bg-secondary px-4 py-3 text-sm leading-relaxed">
-      <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-      <div className="grid gap-2">
-        {sponsored ? (
-          <p>{text("지갑을 Solana Devnet으로 전환해 주세요. DUSD 테스트 토큰으로 결제하며 네트워크 수수료는 단디트립이 부담해요. 토큰이 필요하면 상단의 DUSD 받기를 이용해 주세요.", "Switch your wallet to Solana Devnet. Pay with test DUSD and Dandi Trip covers the network fee. Use Get DUSD in the header if you need tokens.")}</p>
-        ) : (
-          <p>{text("기존 예약은 Devnet USDC로 결제하며 네트워크 수수료에 Devnet SOL이 필요해요.", "This existing booking uses Devnet USDC and requires Devnet SOL for network fees.")}</p>
-        )}
-        {!sponsored && <div className="flex flex-wrap gap-x-4 gap-y-2 font-semibold text-primary">
-          <a className="inline-flex items-center gap-1 underline underline-offset-4" href="https://faucet.circle.com/?chain=SOL" target="_blank" rel="noreferrer">
-            {text("테스트 USDC 받기", "Get test USDC")} <ExternalLink className="size-3" aria-hidden="true" />
-          </a>
-          <a className="inline-flex items-center gap-1 underline underline-offset-4" href="https://faucet.solana.com/" target="_blank" rel="noreferrer">
-            {text("테스트 SOL 받기", "Get test SOL")} <ExternalLink className="size-3" aria-hidden="true" />
-          </a>
-        </div>}
-      </div>
-    </div>
-  );
 }
 
 type ConfirmationIssue = ReservationError | "throttled" | "unavailable";
@@ -259,9 +214,7 @@ function QrPayment({ order }: { order: Reservation }) {
   return (
     <section className="grid justify-items-center gap-3 border border-border p-4 text-center">
       <h3 className="text-base font-semibold">Solana Pay QR</h3>
-      <p className="text-sm leading-relaxed text-muted-foreground">{order.sponsored
-        ? text("Devnet과 Solana Pay 거래 요청을 지원하는 지갑으로 QR을 스캔하고 한 번만 승인해 주세요.", "Scan with a wallet that supports Devnet and Solana Pay transaction requests, then approve once.")
-        : text("Devnet으로 설정한 지갑 앱에서 QR을 스캔하고 한 번만 전송해 주세요.", "Scan the QR code with your wallet set to Devnet, then send the payment once.")}</p>
+      <p className="text-sm leading-relaxed text-muted-foreground">{text("Devnet과 Solana Pay 거래 요청을 지원하는 지갑으로 QR을 스캔하고 한 번만 승인해 주세요.", "Scan with a wallet that supports Devnet and Solana Pay transaction requests, then approve once.")}</p>
       {currentQr && !currentQr.image ? <p role="status" className="text-sm">{text("QR을 표시하지 못했어요. 지갑 앱 열기로 계속할 수 있어요.", "We couldn't display the QR code. You can still open your wallet app.")}</p> : (
         <div className="grid size-44 place-items-center bg-white">
           {currentQr?.image ? <Image src={currentQr.image} alt={text("Solana Pay 결제 QR", "Solana Pay payment QR code")} width={176} height={176} unoptimized /> : <LoaderCircle className="size-5 text-black motion-safe:animate-spin" aria-label={text("QR 준비 중", "Preparing the QR code")} />}
@@ -271,236 +224,6 @@ function QrPayment({ order }: { order: Reservation }) {
         <a href={payUrl}><ExternalLink aria-hidden="true" /> {text("지갑 앱 열기", "Open wallet app")}</a>
       </Button>
     </section>
-  );
-}
-
-function WalletPayment({ order, waiting, onUpdate, onSent, onRetry }: {
-  order: Reservation;
-  waiting: boolean;
-  onUpdate: (order: Reservation) => void;
-  onSent: () => void;
-  onRetry: (error: ReservationError) => void;
-}) {
-  const { language, text } = useLanguage();
-  const { wallet, accounts, address, selectAddress, connect: connectWallet, disconnect } = useDevnetWallet();
-  const [wallets, setWallets] = useState<readonly PaymentWallet[]>();
-  const [step, setStep] = useState<"connecting" | "disconnecting" | "preparing" | "authorizing">();
-  const [error, setError] = useState<unknown>();
-  const busy = useRef(false);
-  const sponsored = Boolean(order.sponsored);
-  const compatibleWallets = wallets?.filter((candidate) => supportsWalletPayment(candidate, sponsored));
-  const compatibleAccounts = accounts.filter((account) => supportsWalletAccount(account, sponsored));
-  const account = compatibleAccounts.find((account) => account.address === address) ?? compatibleAccounts[0];
-  const activeWallet = wallet && supportsWalletPayment(wallet, sponsored) && (!wallets || wallets.includes(wallet)) ? wallet : undefined;
-  const total = amount(order.total, sponsored);
-
-  useEffect(() => observePaymentWallets(setWallets), []);
-
-  async function changeWallet(candidate?: PaymentWallet) {
-    if (busy.current) return;
-    busy.current = true;
-    setStep(candidate ? "connecting" : "disconnecting");
-    setError(undefined);
-
-    try {
-      if (candidate) await connectWallet(candidate);
-      else await disconnect();
-    } catch (cause) {
-      setError(cause);
-    } finally {
-      busy.current = false;
-      setStep(undefined);
-    }
-  }
-
-  async function pay() {
-    if (!activeWallet || !account || busy.current || waiting) return;
-    busy.current = true;
-    setStep("preparing");
-    setError(undefined);
-
-    try {
-      await payOnce(order.id, async () => {
-        if (getSavedSignature(order.id) || isPaymentUncertain(order.id)) {
-          onSent();
-          return;
-        }
-
-        const latest = await getReservation(order.id, language);
-        onUpdate(latest);
-        if (latest.status !== "pending" || latest.paymentObserved || Date.now() >= Date.parse(latest.expiresAt)) return;
-
-        const transaction = await prepareWalletPayment(order.id, account.address, language);
-        if (Date.now() >= Date.parse(order.expiresAt)) return;
-        setStep("authorizing");
-        try {
-          const signature = await sendWalletPayment(activeWallet, account, transaction, order.sponsored?.feePayer);
-          saveSignature(order.id, signature);
-          onSent();
-        } catch (cause) {
-          if (cause instanceof WalletSubmissionUncertain) {
-            if (cause.signature) saveSignature(order.id, cause.signature);
-            else markPaymentUncertain(order.id);
-            onSent();
-            return;
-          }
-          throw cause;
-        }
-      });
-    } catch (cause) {
-      if (cause instanceof ReservationError) {
-        if (cause.status === 429 || cause.status === 503) onRetry(cause);
-        if (cause.status === 409 || cause.status === 410) onSent();
-      }
-      setError(cause);
-    } finally {
-      busy.current = false;
-      setStep(undefined);
-    }
-  }
-
-  return (
-    <section className="grid gap-3 border border-border p-4" aria-busy={step !== undefined}>
-      <h3 className="text-base font-semibold">{text("브라우저 지갑", "Browser wallet")}</h3>
-      {wallets === undefined ? <p role="status" className="text-sm text-muted-foreground">{text("연결할 수 있는 지갑을 찾고 있어요.", "Looking for available wallets.")}</p> : null}
-      {compatibleWallets?.length === 0 ? (
-        <p className="text-sm leading-relaxed text-muted-foreground">{text("사용 가능한 Solana 지갑 확장 프로그램이 없어요. 확장 프로그램을 설치하거나 Solana Pay QR을 이용해 주세요.", "No compatible Solana wallet extension was found. Install a wallet extension or use the Solana Pay QR code.")}</p>
-      ) : null}
-      {compatibleWallets?.length && !activeWallet ? (
-        <div className="grid gap-2">
-          {compatibleWallets.map((candidate) => (
-            <Button key={candidate.name} variant="outline" className="justify-start" disabled={step !== undefined} onClick={() => { void changeWallet(candidate); }}>
-              <Wallet aria-hidden="true" /> {text(`${candidate.name} 연결`, `Connect ${candidate.name}`)}
-            </Button>
-          ))}
-        </div>
-      ) : null}
-      {activeWallet ? (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span className="font-medium">{activeWallet.name} <span className="text-muted-foreground">· Solana Devnet</span></span>
-            <Button size="sm" variant="ghost" disabled={step !== undefined} onClick={() => { void changeWallet(); }}>{text("지갑 바꾸기", "Change wallet")}</Button>
-          </div>
-          {account ? (
-            <label className={fieldClass}>
-              {text("결제 계정", "Payment account")}
-              <select value={account.address} className={selectClass} disabled={step !== undefined} onChange={(event) => selectAddress(event.target.value)}>
-                {compatibleAccounts.map(({ address, label }) => (
-                  <option key={address} value={address}>{label ? `${label} · ` : ""}{address.slice(0, 6)}…{address.slice(-6)}</option>
-                ))}
-              </select>
-            </label>
-          ) : <p className="text-sm text-muted-foreground">{text("지갑에 활성화된 Devnet 계정이 없어요. 지갑을 다시 연결해 주세요.", "Your wallet has no active Devnet account. Reconnect your wallet to continue.")}</p>}
-          <Button disabled={step !== undefined || !account || waiting} onClick={() => { void pay(); }}>
-            {step === "preparing" || step === "authorizing" ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" /> : <Wallet aria-hidden="true" />}
-            {step === "preparing" ? text("결제 준비 중", "Preparing payment") : step === "authorizing" ? text("지갑에서 승인해 주세요", "Approve in your wallet") : text(`${total} 결제`, `Pay ${total}`)}
-          </Button>
-        </>
-      ) : null}
-      {step === "connecting" ? <p role="status" className="text-sm text-muted-foreground">{text("지갑에서 연결을 승인해 주세요.", "Approve the connection in your wallet.")}</p> : null}
-      {step === "disconnecting" ? <p role="status" className="text-sm text-muted-foreground">{text("지갑 연결 해제 중", "Disconnecting wallet")}</p> : null}
-      {error ? <p role="alert" className="text-sm leading-relaxed text-destructive">{errorText(error, text)}</p> : null}
-    </section>
-  );
-}
-
-function PaymentPanel({ order, onUpdate, onClose }: { order: Reservation; onUpdate: (order: Reservation) => void; onClose: () => void }) {
-  const { language, text } = useLanguage();
-  const summary = useRef<HTMLDivElement>(null);
-  const [method, setMethod] = useState<"wallet" | "qr">();
-  const [signature, setSignature] = useState<string>();
-  const [uncertain, setUncertain] = useState(false);
-  const [paying, setPaying] = useState(false);
-  const [pastDeadline, setPastDeadline] = useState(() => Date.now() >= Date.parse(order.expiresAt));
-  const confirmation = usePaymentConfirmation(order, language, onUpdate);
-  const paymentSent = Boolean(signature || order.paymentObserved || uncertain);
-
-  useEffect(() => summary.current?.focus(), []);
-
-  useEffect(() => observePayment(() => {
-    setSignature(getSavedSignature(order.id));
-    setUncertain(isPaymentUncertain(order.id));
-    setPaying(isPaymentInProgress(order.id));
-  }), [order.id]);
-
-  useEffect(() => {
-    const delay = Date.parse(order.expiresAt) - Date.now();
-    if (pastDeadline) return;
-    const timer = window.setTimeout(() => setPastDeadline(true), Math.max(0, delay));
-    return () => window.clearTimeout(timer);
-  }, [order.expiresAt, pastDeadline]);
-
-  const paidSignature = order.signature ?? signature;
-  const StatusIcon = order.status === "confirmed" ? Check : order.status === "expired" ? CircleAlert : Clock3;
-  const showMethods = order.status === "pending" && !paymentSent && !pastDeadline;
-  const statusTitle = order.status === "pending" && (paymentSent || pastDeadline)
-    ? text("결제 확인 중", "Checking payment")
-    : order.status === "pending" && paying
-      ? text("지갑 결제 진행 중", "Wallet payment in progress")
-      : text(...STATUS[order.status]);
-
-  let statusDetail: string;
-  if (order.status === "confirmed") {
-    statusDetail = text("Solana Devnet에서 결제가 확인되었어요.", "Your payment was confirmed on Solana Devnet.");
-  } else if (order.status === "expired") {
-    statusDetail = text("결제 시간이 지났어요. 숙소를 다시 선택해 새 예약을 시작해 주세요.", "The payment window has ended. Choose a stay to start a new booking.");
-  } else if (uncertain) {
-    statusDetail = text("지갑의 전송 결과를 확인하고 있어요. 같은 결제를 다시 보내지 마세요.", "We're checking whether your wallet sent the payment. Please avoid sending it again.");
-  } else if (paymentSent) {
-    statusDetail = text("거래가 최종 확정되면 예약이 완료돼요.", "Your booking will be confirmed once the transaction is final.");
-  } else if (pastDeadline) {
-    statusDetail = text("결제 시간이 지나 기존 전송 내역을 확인하고 있어요.", "The payment window has ended. We're checking for any payments already sent.");
-  } else {
-    const deadline = new Intl.DateTimeFormat(locales[language], deadlineOptions).format(new Date(order.expiresAt));
-    statusDetail = text(`${deadline} (한국 시간)까지 결제할 수 있어요.`, `Pay by ${deadline} KST.`);
-  }
-
-  return (
-    <div className="grid gap-4">
-      <div ref={summary} tabIndex={-1} className="grid gap-3 border border-border bg-muted/35 p-4 outline-none">
-        <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <CalendarDays className="size-4" aria-hidden="true" /> {stayDates(order, language)} <span>· {guestCount(order.guests, text)}</span>
-        </p>
-        <BookingAmount total={order.total} nights={order.nights} sponsored={Boolean(order.sponsored)} />
-      </div>
-
-      <div className="grid gap-1" aria-live="polite" aria-atomic="true">
-        <p className="flex items-center gap-2 text-sm font-semibold">
-          <StatusIcon className={`size-4 ${order.status === "confirmed" ? "text-primary" : "text-muted-foreground"}`} aria-hidden="true" />
-          {statusTitle}
-        </p>
-        <p className="text-sm leading-relaxed text-muted-foreground">{statusDetail}</p>
-        {order.status === "pending" && confirmation.issue ? <p className="text-sm text-muted-foreground">{issueText(confirmation.issue, text)}</p> : null}
-      </div>
-
-      {showMethods && !method && !paying && (
-        <div className="grid gap-2 sm:grid-cols-2">
-          <Button variant="outline" onClick={() => setMethod("wallet")}><Wallet aria-hidden="true" /> {text("브라우저 지갑", "Browser wallet")}</Button>
-          <Button variant="outline" onClick={() => setMethod("qr")}><QrCode aria-hidden="true" /> Solana Pay QR</Button>
-        </div>
-      )}
-
-      {showMethods && method === "qr" && !paying ? <QrPayment order={order} /> : null}
-      {showMethods && method === "wallet" ? <WalletPayment order={order} waiting={confirmation.waiting} onUpdate={onUpdate} onSent={confirmation.checkNow} onRetry={confirmation.defer} /> : null}
-      {showMethods && method && (
-        <Button variant="ghost" size="sm" className="justify-self-start" disabled={paying} onClick={() => setMethod(undefined)}>
-          <ArrowLeft aria-hidden="true" /> {text("결제 방법", "Payment methods")}
-        </Button>
-      )}
-      {showMethods ? <NetworkHelp sponsored={Boolean(order.sponsored)} /> : null}
-
-      {paidSignature ? (
-        <a className="inline-flex items-center gap-2 justify-self-start text-sm font-semibold text-primary underline underline-offset-4" href={locator(paidSignature)} target="_blank" rel="noreferrer">
-          {text("Solana Explorer에서 거래 보기", "View transaction on Solana Explorer")} <ExternalLink className="size-3" aria-hidden="true" />
-        </a>
-      ) : null}
-      {order.status === "pending" ? (
-        <Button type="button" variant={paymentSent || pastDeadline ? "default" : "outline"} disabled={confirmation.checking || confirmation.waiting} onClick={confirmation.checkNow}>
-          {confirmation.checking ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" /> : null}
-          {text("결제 상태 확인", "Check payment status")}
-        </Button>
-      ) : <Button onClick={onClose}>{text("확인", "Done")}</Button>}
-    </div>
   );
 }
 
@@ -585,10 +308,10 @@ function useWalletChoice() {
   const { wallet, accounts, address, selectAddress, connect, disconnect } = useDevnetWallet();
   const [wallets, setWallets] = useState<readonly PaymentWallet[]>();
   useEffect(() => observePaymentWallets(setWallets), []);
-  const compatibleWallets = wallets?.filter((candidate) => supportsWalletPayment(candidate, true));
-  const compatibleAccounts = accounts.filter((account) => supportsWalletAccount(account, true));
+  const compatibleWallets = wallets?.filter(supportsWalletPayment);
+  const compatibleAccounts = accounts.filter(supportsWalletAccount);
   const account = compatibleAccounts.find((account) => account.address === address) ?? compatibleAccounts[0];
-  const activeWallet = wallet && supportsWalletPayment(wallet, true) && (!wallets || wallets.includes(wallet)) ? wallet : undefined;
+  const activeWallet = wallet && supportsWalletPayment(wallet) && (!wallets || wallets.includes(wallet)) ? wallet : undefined;
   return { wallets, compatibleWallets, compatibleAccounts, account, activeWallet, selectAddress, connect, disconnect };
 }
 
@@ -665,6 +388,21 @@ function MethodOption({ selected, onSelect, icon, title, detail, children, disab
   );
 }
 
+function PaymentMethods({ method, onChange, choice }: { method: PayMethod; onChange: (method: PayMethod) => void; choice: ReturnType<typeof useWalletChoice> }) {
+  const { text } = useLanguage();
+
+  return (
+    <div role="radiogroup" aria-labelledby="method-title" className="grid gap-3">
+      <MethodOption selected={method === "wallet"} onSelect={() => onChange("wallet")} icon={<Wallet className="size-5" aria-hidden="true" />}
+        title={text("브라우저 지갑", "Browser wallet")} detail={text("Phantom 등 Solana 지갑 · 가스비 없이 결제", "Phantom or another Solana wallet · no gas fee")}>
+        <WalletChooser choice={choice} disabled={false} />
+      </MethodOption>
+      <MethodOption selected={method === "qr"} onSelect={() => onChange("qr")} icon={<Smartphone className="size-5" aria-hidden="true" />}
+        title="Solana Pay QR" detail={text("휴대폰 지갑으로 QR을 스캔해 결제", "Scan the QR with your phone wallet")} />
+    </div>
+  );
+}
+
 function ProgressSteps({ stage, detail, failed }: { stage: Stage; detail: string; failed?: boolean }) {
   const { text } = useLanguage();
   const current = STAGES.findIndex(({ id }) => id === stage);
@@ -736,9 +474,9 @@ export function ReceiptView({ order, celebrate, onDone }: { order: Reservation; 
           <div className="grid gap-1 p-4"><span className="text-xs font-semibold text-muted-foreground">{text("체크아웃", "Check-out")}</span><span className="font-bold">{new Intl.DateTimeFormat(locales[language], { timeZone: "UTC", month: "short", day: "numeric", weekday: "short" }).format(new Date(order.checkOut))}</span></div>
         </div>
         <dl className="grid gap-2 border-t border-border p-4 text-sm">
-          <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("결제 금액", "Amount paid")}</dt><dd className="font-bold tabular-nums">{amount(order.total, Boolean(order.sponsored))}</dd></div>
-          <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("결제 방법", "Payment")}</dt><dd>Solana Devnet · {order.sponsored ? "DUSD" : "USDC"}</dd></div>
-          <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("네트워크 수수료", "Network fee")}</dt><dd>{order.sponsored ? text("0 · 단디트립 부담", "0 · covered by Dandi Trip") : "SOL"}</dd></div>
+          <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("결제 금액", "Amount paid")}</dt><dd className="font-bold tabular-nums">{amount(order.total)}</dd></div>
+          <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("결제 방법", "Payment")}</dt><dd>Solana Devnet · DUSD</dd></div>
+          <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("네트워크 수수료", "Network fee")}</dt><dd>{text("0 · 단디트립 부담", "0 · covered by Dandi Trip")}</dd></div>
           {order.signature ? (
             <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("블록체인 영수증", "On-chain receipt")}</dt>
               <dd><a className="inline-flex items-center gap-1 font-semibold text-primary underline underline-offset-4" href={locator(order.signature)} target="_blank" rel="noreferrer">{shortAddress(order.signature)} <ExternalLink className="size-3" aria-hidden="true" /></a></dd></div>
@@ -797,7 +535,7 @@ function PaymentProgress({ order, method, choice, onUpdate, onBack }: {
         const transaction = await prepareWalletPayment(order.id, account.address, language);
         setStep("authorizing");
         try {
-          const result = await sendWalletPayment(activeWallet, account, transaction, order.sponsored?.feePayer);
+          const result = await sendWalletPayment(activeWallet, account, transaction, order.sponsored.feePayer);
           saveSignature(order.id, result);
         } catch (cause) {
           if (cause instanceof WalletSubmissionUncertain) {
@@ -817,7 +555,7 @@ function PaymentProgress({ order, method, choice, onUpdate, onBack }: {
       busy.current = false;
       setStep(undefined);
     }
-  }, [choice, order.id, order.sponsored?.feePayer, language, checkNow]);
+  }, [choice, order.id, order.sponsored.feePayer, language, checkNow]);
 
   useEffect(() => {
     if (started.current || method !== "wallet" || sent || order.status !== "pending") return;
@@ -958,14 +696,7 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
 
                   <section className="grid gap-3" aria-labelledby="method-title">
                     <h2 id="method-title" className="text-xl font-bold">{text("결제 수단", "Pay with")}</h2>
-                    <div role="radiogroup" aria-labelledby="method-title" className="grid gap-3">
-                      <MethodOption selected={method === "wallet"} onSelect={() => setMethod("wallet")} icon={<Wallet className="size-5" aria-hidden="true" />}
-                        title={text("브라우저 지갑", "Browser wallet")} detail={text("Phantom 등 Solana 지갑 · 가스비 없이 결제", "Phantom or another Solana wallet · no gas fee")}>
-                        <WalletChooser choice={choice} disabled={false} />
-                      </MethodOption>
-                      <MethodOption selected={method === "qr"} onSelect={() => setMethod("qr")} icon={<Smartphone className="size-5" aria-hidden="true" />}
-                        title="Solana Pay QR" detail={text("휴대폰 지갑으로 QR을 스캔해 결제", "Scan the QR with your phone wallet")} />
-                    </div>
+                    <PaymentMethods method={method} onChange={setMethod} choice={choice} />
                   </section>
 
                   <section className="grid gap-3" aria-labelledby="policy-title">
@@ -999,13 +730,38 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
   );
 }
 
+// Resumes an unpaid booking from My bookings with the same payment flow as checkout.
+function ResumePayment({ order, onUpdate, onBack }: { order: Reservation; onUpdate: (order: Reservation) => void; onBack: () => void }) {
+  const { text } = useLanguage();
+  const choice = useWalletChoice();
+  const [method, setMethod] = useState<PayMethod>("wallet");
+  const [started, setStarted] = useState(() => order.status !== "pending" || Boolean(
+    order.paymentObserved || getSavedSignature(order.id) || isPaymentUncertain(order.id),
+  ));
+
+  if (started) {
+    return <PaymentProgress order={order} method={method} choice={choice} onUpdate={onUpdate}
+      onBack={() => (order.status === "pending" ? setStarted(false) : onBack())} />;
+  }
+
+  return (
+    <section className="grid gap-4" aria-labelledby="method-title">
+      <h3 id="method-title" className="font-bold">{text("결제 수단", "Pay with")}</h3>
+      <PaymentMethods method={method} onChange={setMethod} choice={choice} />
+      <Button variant="highlight" disabled={method === "wallet" && !(choice.activeWallet && choice.account)} onClick={() => setStarted(true)}>
+        <Lock aria-hidden="true" /> {text(`결제 계속하기 · ${amount(order.total)}`, `Continue to pay · ${amount(order.total)}`)}
+      </Button>
+    </section>
+  );
+}
+
 const BADGE = {
   confirmed: "bg-primary text-primary-foreground",
   pending: "bg-highlight text-highlight-foreground",
   expired: "bg-muted text-muted-foreground",
 } satisfies Record<Reservation["status"], string>;
 
-function BookingHistory({ onClose }: { onClose: () => void }) {
+function BookingHistory() {
   const { language, text } = useLanguage();
   const [orders, setOrders] = useState<Reservation[]>();
   const [selectedId, setSelectedId] = useState<string>();
@@ -1058,7 +814,7 @@ function BookingHistory({ onClose }: { onClose: () => void }) {
         <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setSelectedId(undefined)}><ArrowLeft aria-hidden="true" /> {text("예약 목록", "Back to bookings")}</Button>
         {selected.status === "confirmed"
           ? <ReceiptView order={selected} celebrate={false} onDone={() => setSelectedId(undefined)} />
-          : <PaymentPanel key={selected.id} order={selected} onUpdate={updateOrder} onClose={onClose} />}
+          : <ResumePayment key={selected.id} order={selected} onUpdate={updateOrder} onBack={() => setSelectedId(undefined)} />}
       </>
     );
   }
@@ -1089,7 +845,7 @@ function BookingHistory({ onClose }: { onClose: () => void }) {
                   <span className="grid min-w-0 flex-1 gap-0.5">
                     <span className="truncate font-semibold">{bookingName(order.listingId, language, text)}</span>
                     <span className="text-sm text-muted-foreground">{stayDates(order, language)}</span>
-                    <span className="text-xs text-muted-foreground">{bookingCode(order.id)} · {amount(order.total, Boolean(order.sponsored))}</span>
+                    <span className="text-xs text-muted-foreground">{bookingCode(order.id)} · {amount(order.total)}</span>
                   </span>
                   <span className="flex shrink-0 items-center gap-1.5">
                     <span className={`px-2 py-1 text-xs font-bold ${checking ? BADGE.pending : BADGE[order.status]}`}>{checking ? text("확인 중", "Checking") : text(...STATUS[order.status])}</span>
@@ -1114,7 +870,7 @@ function BookingHistory({ onClose }: { onClose: () => void }) {
 export function BookingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
-      <DialogContent>{open ? <BookingHistory onClose={onClose} /> : null}</DialogContent>
+      <DialogContent>{open ? <BookingHistory /> : null}</DialogContent>
     </Dialog>
   );
 }
