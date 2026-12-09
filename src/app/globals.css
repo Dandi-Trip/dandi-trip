@@ -282,8 +282,7 @@
 .language-switch button { padding: .35rem .4rem; color: var(--muted-foreground); font-size: .84rem; }
 .language-switch button + button { border-left: 1px solid var(--border); padding-left: .6rem; }
 .language-switch button[aria-pressed="true"] { color: var(--primary); font-weight: 750; text-decoration: underline; text-underline-offset: .22rem; }
-.home-hero { position: relative; isolation: isolate; display: grid; place-items: center; min-height: clamp(16rem, 30vw, 26rem); background: var(--foreground); color: #fff; }
-.home-hero::after { content: ""; position: absolute; inset: 0; z-index: -1; background: #09232c66; }
+.home-hero { position: relative; isolation: isolate; display: grid; place-items: center; width: min(100% - 3rem, 75rem); margin: 1rem auto 0; aspect-ratio: 21 / 9; overflow: hidden; background: var(--foreground); color: #fff; }
 .footer-credit { font-size: .78rem; color: inherit; text-decoration: underline; text-underline-offset: .2em; }
 .home-hero-heading { display: grid; justify-items: center; gap: .85rem; max-width: 100%; padding: 1.35rem; text-align: center; }
 .home-hero-heading p { display: flex; align-items: center; gap: .35rem; padding: .24rem .68rem; border: 1px solid var(--brand-sky); background: var(--foreground); font-size: .88rem; font-weight: 700; }
@@ -478,3 +477,7 @@
 @keyframes booking-pop { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
 @keyframes booking-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 35%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
 @keyframes booking-burst { 0% { opacity: 1; transform: translate(-50%, 0) rotate(0); } 100% { opacity: 0; transform: translate(calc(-50% + var(--x)), var(--y)) rotate(var(--r)); } }
+
+/* Hero shows the whole 21:9 room photos: contained to the content width, no dimming layer */
+@media (max-width: 719px) { .home-hero { width: calc(100% - 2rem); margin-top: .75rem; } }
+@media (max-width: 639px) { .home-hero { aspect-ratio: 3 / 2; } }
