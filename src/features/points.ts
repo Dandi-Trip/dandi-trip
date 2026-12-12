@@ -17,15 +17,15 @@ import { PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.j
 import { Buffer } from "buffer";
 
 // Dandi Points (DPT): a Token-2022 NonTransferable token. Guests earn 1,000 points per night inside the same
-// transaction that pays for the stay, and can burn them in 1,000-point steps to request Busan local currency
-// (동백전). Points can't be sent or sold, which matches the local-currency law's ban on reselling vouchers.
+// transaction that pays for the stay, and use them by burning 1,000-point steps with a request-code memo.
+// Points can't be sent or sold to another wallet.
 export const POINTS_PER_NIGHT = 1_000;
 export const POINTS_DECIMALS = 0;
 export const VOUCHER_STEP = 1_000;
 export const VOUCHER_MAX = 50_000;
 export const POINTS_SEED = "dandi-points-v1";
 export const MEMO_PROGRAM_ID = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
-export const VOUCHER_CODE = /^DB-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/;
+export const VOUCHER_CODE = /^DP-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/;
 const VOUCHER_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const METADATA = { name: "Dandi Point", symbol: "DPT", uri: "https://danditrip.moaseoul.com/brand/dandi-point.json" };
 const RENT_PER_BYTE = 6_960;
@@ -52,11 +52,11 @@ export function isVoucherAmount(value: unknown): value is number {
 export function newVoucherCode() {
   const bytes = crypto.getRandomValues(new Uint8Array(8));
   const chars = Array.from(bytes, (byte) => VOUCHER_ALPHABET[byte % VOUCHER_ALPHABET.length]).join("");
-  return `DB-${chars.slice(0, 4)}-${chars.slice(4)}`;
+  return `DP-${chars.slice(0, 4)}-${chars.slice(4)}`;
 }
 
 export function voucherMemo(code: string, amount: number) {
-  return `DANDI-DONGBAEK:${code}:${amount}`;
+  return `DANDI-POINTS-USE:${code}:${amount}`;
 }
 
 function metadata(mint: PublicKey, authority: PublicKey): TokenMetadata {
@@ -90,7 +90,7 @@ export function pointsRewardInstructions(sponsor: PublicKey, owner: PublicKey, m
   ];
 }
 
-// The guest burns their own points; the memo carries the request code a voucher issuer can look up on-chain.
+// The guest burns their own points; the memo carries the request code anyone can look up on-chain.
 export function voucherInstructions(owner: PublicKey, mint: PublicKey, amount: number, code: string) {
   return [
     createBurnCheckedInstruction(pointsAccount(mint, owner), mint, owner, amount, POINTS_DECIMALS, [], TOKEN_2022_PROGRAM_ID),

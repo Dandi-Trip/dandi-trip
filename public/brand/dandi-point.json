@@ -1,6 +1,6 @@
 {
   "name": "Dandi Point",
   "symbol": "DPT",
-  "description": "Dandi Trip points on Solana Devnet. Guests earn 1,000 points per night booked in Busan and can't transfer them. Points are burned to request Busan local currency (Dongbaekjeon) in a pilot.",
+  "description": "Dandi Trip points on Solana Devnet. Guests earn 1,000 points per night booked in Busan and can't transfer them. Points are burned with a request number when used (pilot).",
   "image": "https://danditrip.moaseoul.com/icon.png"
 }

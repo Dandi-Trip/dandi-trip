@@ -19,7 +19,7 @@ export function PriceDetails({ nightly, nights, className = "" }: { nightly: num
       <div className="flex justify-between gap-3"><dt>{text("게스트 서비스 수수료", "Guest service fee")}</dt><dd className="tabular-nums">{amount(0)}</dd></div>
       <div className="flex justify-between gap-3"><dt>{text("네트워크 수수료", "Network fee")}</dt><dd className="text-right"><span className="tabular-nums">{amount(0)}</span> <span className="text-xs text-muted-foreground">{text("· 단디트립 부담", "· covered by Dandi Trip")}</span></dd></div>
       <div className="mt-1 flex justify-between gap-3 border-t border-border pt-3 text-base font-bold"><dt>{text("총 합계", "Total")}</dt><dd className="tabular-nums">{amount(subtotal)}</dd></div>
-      {nights > 0 && <div className="flex justify-between gap-3"><dt>{text("적립 포인트 · 동백전 교환", "Points · Dongbaekjeon")}</dt><dd className="font-semibold tabular-nums text-primary">+{pointsForNights(nights).toLocaleString("ko-KR")}P</dd></div>}
+      {nights > 0 && <div className="flex justify-between gap-3"><dt>{text("적립 단디 포인트", "Dandi Points earned")}</dt><dd className="font-semibold tabular-nums text-primary">+{pointsForNights(nights).toLocaleString("ko-KR")}P</dd></div>}
     </dl>
   );
 }

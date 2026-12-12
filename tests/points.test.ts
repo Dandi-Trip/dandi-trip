@@ -90,7 +90,7 @@ test("points setup returns a sponsor-signed mint creation at the derived address
   assert.equal((await post(worker, "/points/setup", relay())).status, 429);
 });
 
-test("an exchange request burns the guest's points with a memo, and the browser rejects a changed amount", async () => {
+test("using points burns the guest's points with a memo, and the browser rejects a changed amount", async () => {
   const { worker, signer } = createWorker({ DANDI_DEVNET_RPC_URL: "unreachable" });
   const guest = Keypair.generate().publicKey;
   for (const amount of [0, 999, 1_500, 51_000, "1000"]) {
@@ -103,7 +103,7 @@ test("an exchange request burns the guest's points with a memo, and the browser 
   const response = await post(worker, "/points/redeem", { account: guest.toBase58(), amount: 2_000, ...relay() });
   assert.equal(response.status, 200);
   const { code, transaction } = await response.json() as { code: string; transaction: string };
-  assert.match(code, /^DB-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
+  assert.match(code, /^DP-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
 
   const pointsMint = await pointsMintAddress(signer.publicKey);
   const decoded = Transaction.from(Buffer.from(transaction, "base64"));

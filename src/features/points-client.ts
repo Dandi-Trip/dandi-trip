@@ -29,10 +29,10 @@ export function verifyVoucherTransaction(
     const expected = new Transaction({ feePayer: new PublicKey(feePayer), recentBlockhash: provided.recentBlockhash })
       .add(...voucherInstructions(new PublicKey(owner), new PublicKey(pointsMint), amount, code));
     if (!provided.serializeMessage().equals(expected.serializeMessage()) || !provided.verifySignatures(false)) {
-      throw new Error("Unexpected exchange transaction");
+      throw new Error("Unexpected points transaction");
     }
   } catch {
-    throw new CheckoutError("교환 신청 거래를 확인할 수 없어요.", "We couldn't verify the exchange transaction.");
+    throw new CheckoutError("포인트 사용 거래를 확인할 수 없어요.", "We couldn't verify the points transaction.");
   }
 }
 
