@@ -15,6 +15,16 @@ import {
 import bs58 from "bs58";
 import { DUSD_DECIMALS as DECIMALS, DUSD_UNITS, toUnits } from "../src/features/dusd";
 import { listings } from "../src/features/listings";
+import {
+  isVoucherAmount,
+  newVoucherCode,
+  pointsAccount,
+  pointsForNights,
+  pointsMintAddress,
+  pointsRewardInstructions,
+  pointsSetupInstructions,
+  voucherInstructions,
+} from "../src/features/points";
 
 const DEVNET_RPC = "https://solana-devnet.api.onfinality.io/public";
 const HOLD_MS = 20 * 60_000;
@@ -25,6 +35,8 @@ const FAUCET_CLAIM_LEASE_MS = 30_000;
 const SPONSOR_CLAIM_LEASE_MS = 30_000;
 const SPONSORED_DAILY_LIMIT = 100;
 const ORDER_DAILY_LIMIT = 1000;
+const POINTS_SETUP_DAILY_LIMIT = 5;
+const VOUCHER_DAILY_LIMIT = 100;
 const BASE58_KEY = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const ICON = "https://danditrip.moaseoul.com/brand/dandi-trip-wordmark.webp";
 const CORS_HEADERS = {
@@ -72,6 +84,7 @@ type Order = {
   guests: number;
   reference: string;
   amount: number;
+  points?: number;
   createdAt: string;
   expiresAt: string;
   payer?: string;
@@ -185,6 +198,8 @@ function configured(env: Env) {
   return { mint, recipient, signer };
 }
 
+type Settings = NonNullable<ReturnType<typeof configured>>;
+
 function storageKey(id: string) {
   return `order:${id}`;
 }
@@ -201,8 +216,9 @@ function orderAmount(listingId: unknown, checkIn: unknown, checkOut: unknown, gu
   const departure = dateNumber(checkOut);
   if (!listing || !Number.isFinite(arrival) || !(departure > arrival) || departure - arrival > 30 * 86_400_000 ||
       typeof guests !== "number" || !Number.isInteger(guests) || guests < 1 || guests > listing.guests) return undefined;
-  const units = toUnits(listing.price) * ((departure - arrival) / 86_400_000);
-  return Number.isSafeInteger(units) && units > 0 ? units / DUSD_UNITS : undefined;
+  const nights = (departure - arrival) / 86_400_000;
+  const units = toUnits(listing.price) * nights;
+  return Number.isSafeInteger(units) && units > 0 ? { amount: units / DUSD_UNITS, nights } : undefined;
 }
 
 function payerAta(mint: PublicKey, owner: PublicKey) {
@@ -296,8 +312,11 @@ export class DevnetState {
     const settings = configured(this.env);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
     if (pathname === "/api/devnet/config" && request.method === "GET") {
-      if (!settings) return json({ mint: null, recipient: null, feePayer: null, faucetAmount: FAUCET_AMOUNT });
-      return json({ mint: settings.mint.toBase58(), recipient: settings.recipient.toBase58(), feePayer: settings.signer.publicKey.toBase58(), faucetAmount: FAUCET_AMOUNT });
+      if (!settings) return json({ mint: null, recipient: null, feePayer: null, pointsMint: null, faucetAmount: FAUCET_AMOUNT });
+      return json({
+        mint: settings.mint.toBase58(), recipient: settings.recipient.toBase58(), feePayer: settings.signer.publicKey.toBase58(),
+        pointsMint: (await pointsMintAddress(settings.signer.publicKey)).toBase58(), faucetAmount: FAUCET_AMOUNT,
+      });
     }
     if (!settings) return fail("devnet_service_not_configured", 503);
     if (pathname === "/api/devnet/blockhash" && request.method === "POST") {
@@ -306,6 +325,8 @@ export class DevnetState {
 
     if (pathname === "/api/devnet/faucet" && request.method === "POST") return this.faucet(request, settings);
     if (pathname === "/api/devnet/orders" && request.method === "POST") return this.createOrder(request, settings);
+    if (pathname === "/api/devnet/points/setup" && request.method === "POST") return this.setupPoints(request, settings);
+    if (pathname === "/api/devnet/points/redeem" && request.method === "POST") return this.redeemPoints(request, settings);
 
     const match = pathname.match(/^\/api\/devnet\/pay\/([a-f\d-]{36})$/i);
     if (!match) return fail("not_found", 404);
@@ -331,7 +352,7 @@ export class DevnetState {
     }
   }
 
-  private async faucet(request: Request, settings: NonNullable<ReturnType<typeof configured>>) {
+  private async faucet(request: Request, settings: Settings) {
     const body = await readJson(request);
     if (!body) return fail("invalid_json", 400);
     const recipient = parsePublicKey(body.address);
@@ -438,13 +459,18 @@ export class DevnetState {
     }
   }
 
-  private async createOrder(request: Request, settings: NonNullable<ReturnType<typeof configured>>) {
+  private async createOrder(request: Request, settings: Settings) {
     const body = await readJson(request);
     if (!body) return fail("invalid_json", 400);
     await this.relayedBlockhash(body, true);
-    const amount = orderAmount(body.listingId, body.checkIn, body.checkOut, body.guests);
+    const price = orderAmount(body.listingId, body.checkIn, body.checkOut, body.guests);
     const reference = parsePublicKey(body.reference, false);
-    if (amount === undefined || !reference) return fail("invalid_order", 400);
+    if (price === undefined || !reference) return fail("invalid_order", 400);
+    const { amount, nights } = price;
+    if (body.points !== undefined && typeof body.points !== "boolean") return fail("invalid_order", 400);
+    const points = body.points === true ? pointsForNights(nights) : 0;
+    const pointsMint = await pointsMintAddress(settings.signer.publicKey);
+    if (reference.equals(pointsMint)) return fail("invalid_order", 400);
     if (reference.equals(settings.mint) || reference.equals(settings.recipient) || reference.equals(settings.signer.publicKey)) {
       return fail("invalid_order", 400);
     }
@@ -457,6 +483,7 @@ export class DevnetState {
       guests: body.guests as number,
       reference: reference.toBase58(),
       amount,
+      ...(points ? { points } : {}),
       createdAt: new Date(now).toISOString(),
       expiresAt: new Date(now + HOLD_MS).toISOString(),
     };
@@ -486,11 +513,12 @@ export class DevnetState {
     return json({
       id: stored.id, mint: settings.mint.toBase58(), recipient: settings.recipient.toBase58(),
       feePayer: settings.signer.publicKey.toBase58(), amount: stored.amount, payUrl,
+      points: stored.points ?? 0, ...(stored.points ? { pointsMint: pointsMint.toBase58() } : {}),
       createdAt: stored.createdAt, expiresAt: stored.expiresAt,
     }, stored.id === order.id ? 201 : 200);
   }
 
-  private async createPayment(request: Request, order: Order, settings: NonNullable<ReturnType<typeof configured>>) {
+  private async createPayment(request: Request, order: Order, settings: Settings) {
     const body = await readJson(request);
     if (!body) return fail("invalid_json", 400);
     const account = parsePublicKey(body.account);
@@ -584,6 +612,10 @@ export class DevnetState {
         toUnits(order.amount), DECIMALS, [], TOKEN_2022_PROGRAM_ID);
       referenceInstruction(transfer, reference);
       transaction.add(transfer);
+      if (order.points) {
+        const pointsMint = await pointsMintAddress(settings.signer.publicKey);
+        transaction.add(...pointsRewardInstructions(settings.signer.publicKey, account, pointsMint, order.points));
+      }
       transaction.partialSign(settings.signer);
       const serialized = Buffer.from(transaction.serialize({ requireAllSignatures: false, verifySignatures: true })).toString("base64");
       const transactionSignature = bs58.encode(transaction.signatures.find((signature) =>
@@ -617,5 +649,75 @@ export class DevnetState {
       });
       return fail("payment_transaction_failed", 502);
     }
+  }
+
+  // Creates the points mint once. With no Worker RPC the browser submits the fully signed transaction itself.
+  private async setupPoints(request: Request, settings: Settings) {
+    const body = await readJson(request);
+    if (!body) return fail("invalid_json", 400);
+    const sponsor = settings.signer.publicKey;
+    const pointsMint = await pointsMintAddress(sponsor);
+    const connection = await rpc(this.env).catch(() => undefined);
+    if (connection) {
+      const existing = await connection.getAccountInfo(pointsMint).catch(() => undefined);
+      if (existing === undefined) return fail("devnet_unavailable", 503);
+      if (existing) return json({ ready: true, pointsMint: pointsMint.toBase58() });
+    }
+    const recent = connection ? await connection.getLatestBlockhash("confirmed").catch(() => undefined) : await this.relayedBlockhash(body);
+    if (!recent) return fail("devnet_unavailable", 503);
+    const countKey = `points-setup:${new Date().toISOString().slice(0, 10)}`;
+    const allowed = await this.state.storage.transaction(async (tx) => {
+      const count = await tx.get<number>(countKey) ?? 0;
+      if (count >= POINTS_SETUP_DAILY_LIMIT) return false;
+      await tx.put(countKey, count + 1);
+      return true;
+    });
+    if (!allowed) return fail("points_setup_daily_limit", 429);
+    const transaction = new Transaction({ feePayer: sponsor, blockhash: recent.blockhash, lastValidBlockHeight: recent.lastValidBlockHeight });
+    transaction.add(...pointsSetupInstructions(sponsor, pointsMint));
+    transaction.sign(settings.signer);
+    const raw = transaction.serialize();
+    const signature = bs58.encode(transaction.signature!);
+    if (connection) {
+      await connection.sendRawTransaction(raw, { skipPreflight: false, maxRetries: 2 }).catch(() => undefined);
+      return json({ signature, pointsMint: pointsMint.toBase58() });
+    }
+    return json({ signature, pointsMint: pointsMint.toBase58(), transaction: Buffer.from(raw).toString("base64") });
+  }
+
+  // Burns the guest's points with a request-code memo. Dandi only pays the network fee; the guest signs the burn.
+  private async redeemPoints(request: Request, settings: Settings) {
+    const body = await readJson(request);
+    if (!body) return fail("invalid_json", 400);
+    const account = parsePublicKey(body.account);
+    if (!account || account.equals(settings.signer.publicKey) || account.equals(settings.recipient)) return fail("invalid_account", 400);
+    if (!isVoucherAmount(body.amount)) return fail("invalid_voucher_amount", 400);
+    const amount = body.amount;
+    const sponsor = settings.signer.publicKey;
+    const pointsMint = await pointsMintAddress(sponsor);
+    const connection = await rpc(this.env).catch(() => undefined);
+    if (connection) {
+      const balance = await connection.getTokenAccountBalance(pointsAccount(pointsMint, account)).catch(() => undefined);
+      if (!balance || BigInt(balance.value.amount) < BigInt(amount)) return fail("insufficient_points", 422);
+    }
+    const recent = connection ? await connection.getLatestBlockhash("confirmed").catch(() => undefined) : await this.relayedBlockhash(body);
+    if (!recent) return fail("devnet_unavailable", 503);
+    const countKey = `vouchers:${new Date().toISOString().slice(0, 10)}`;
+    const allowed = await this.state.storage.transaction(async (tx) => {
+      const count = await tx.get<number>(countKey) ?? 0;
+      if (count >= VOUCHER_DAILY_LIMIT) return false;
+      await tx.put(countKey, count + 1);
+      return true;
+    });
+    if (!allowed) return fail("voucher_daily_limit", 429);
+    const code = newVoucherCode();
+    const transaction = new Transaction({ feePayer: sponsor, blockhash: recent.blockhash, lastValidBlockHeight: recent.lastValidBlockHeight });
+    transaction.add(...voucherInstructions(account, pointsMint, amount, code));
+    transaction.partialSign(settings.signer);
+    const serialized = Buffer.from(transaction.serialize({ requireAllSignatures: false, verifySignatures: true })).toString("base64");
+    await this.state.storage.put(`voucher:${code}`, {
+      code, account: account.toBase58(), amount, signature: bs58.encode(transaction.signature!), createdAt: new Date().toISOString(),
+    });
+    return json({ code, amount, pointsMint: pointsMint.toBase58(), transaction: serialized });
   }
 }

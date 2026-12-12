@@ -20,6 +20,7 @@ import bs58 from "bs58";
 import { ReservationError } from "./checkout-errors";
 import { matchesPayment, type ExpectedPayment, type PaymentProof } from "./payment-proof";
 import { DUSD_DECIMALS as DECIMALS, DUSD_UNITS } from "./dusd";
+import { pointsRewardInstructions } from "./points";
 import { DEVNET_RPC } from "./solana";
 
 export type BrowserPaymentOrder = {
@@ -28,7 +29,7 @@ export type BrowserPaymentOrder = {
   total: number;
   createdAt: string;
   expiresAt: string;
-  sponsored: { mint: string; feePayer: string };
+  sponsored: { mint: string; feePayer: string; points?: number; pointsMint?: string };
 };
 
 type Payment = { signature: string; finalized: boolean };
@@ -244,17 +245,21 @@ function parsePayer(value: string, recipient: string, feePayer: string): PublicK
   throw new ReservationError("올바른 Solana 지갑 주소가 필요해요.", "Enter a valid Solana wallet address.", 400);
 }
 
-function buildPayment(expected: PaymentIntent, recipientAddress: string, payer: PublicKey, sponsor: PublicKey, blockhash: string) {
+type Reward = { mint: PublicKey; amount: number };
+
+function buildPayment(expected: PaymentIntent, recipientAddress: string, payer: PublicKey, sponsor: PublicKey, blockhash: string, reward?: Reward) {
   const recipient = new PublicKey(recipientAddress);
   const mint = new PublicKey(expected.mint);
   const destination = new PublicKey(expected.destination);
   const source = getAssociatedTokenAddressSync(mint, payer, false, expected.program);
   const transfer = createTransferCheckedInstruction(source, mint, destination, payer, expected.units, DECIMALS, [], expected.program);
   transfer.keys.push({ pubkey: new PublicKey(expected.reference), isSigner: false, isWritable: false });
-  return new Transaction({ feePayer: sponsor, recentBlockhash: blockhash }).add(
+  const transaction = new Transaction({ feePayer: sponsor, recentBlockhash: blockhash }).add(
     createAssociatedTokenAccountIdempotentInstruction(sponsor, destination, recipient, mint, expected.program),
     transfer,
   );
+  if (reward) transaction.add(...pointsRewardInstructions(sponsor, payer, reward.mint, reward.amount));
+  return transaction;
 }
 
 export function verifySponsoredTransaction(order: BrowserPaymentOrder, wallet: string, transaction: string) {
@@ -268,7 +273,9 @@ export function verifySponsoredTransaction(order: BrowserPaymentOrder, wallet: s
     if (!provided.recentBlockhash || !provided.signatures[0]?.signature || provided.signatures[1]?.signature) {
       throw new Error("Invalid signature slots");
     }
-    const approved = buildPayment(expected, order.recipient, payer, sponsor, provided.recentBlockhash);
+    const { points, pointsMint } = order.sponsored;
+    const reward = points && pointsMint ? { mint: new PublicKey(pointsMint), amount: points } : undefined;
+    const approved = buildPayment(expected, order.recipient, payer, sponsor, provided.recentBlockhash, reward);
     if (!provided.serializeMessage().equals(approved.serializeMessage()) || !provided.verifySignatures(false)) {
       throw new Error("Invalid sponsored message");
     }

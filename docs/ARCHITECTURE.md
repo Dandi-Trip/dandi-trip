@@ -82,6 +82,8 @@ sequenceDiagram
 | **Token-2022** | 테스트 토큰 DUSD (소수점 6자리, 토큰 안에 메타데이터), `transferChecked`로 송금 | [`worker/index.ts`](../worker/index.ts), [`src/features/browser-payment.ts`](../src/features/browser-payment.ts) |
 | **reference 키** | 송금 명령에 주문별 reference를 붙여, 브라우저가 서버 없이도 블록체인에서 결제를 찾음 | [`src/features/browser-payment.ts`](../src/features/browser-payment.ts) `findBrowserPayment` |
 | **finalized 확정 확인** | 되돌릴 수 없는 상태가 된 뒤에만 예약 확정 | [`src/features/browser-payment.ts`](../src/features/browser-payment.ts) `findBrowserPayment` |
+| **Token-2022 양도 불가 토큰 (단디 포인트)** | 1박당 1,000P를 결제 거래 안에서 발행. 다른 지갑으로 보낼 수 없고, 발행 권한은 대납 계정만 가짐. 민트 주소는 대납 계정 + 시드로 계산해 추가 키 없이 관리 | [`src/features/points.ts`](../src/features/points.ts), [`worker/index.ts`](../worker/index.ts) `createPayment`, `setupPoints` |
+| **소각 + 메모 (동백전 교환 신청)** | 게스트가 자기 포인트를 소각하고, 신청 번호를 메모로 남김. 상품권 발행처가 블록체인에서 신청을 대조할 수 있음 | [`worker/index.ts`](../worker/index.ts) `redeemPoints`, [`src/features/points-client.ts`](../src/features/points-client.ts) |
 | **Wallet Standard** | Phantom 등 확장 지갑을 표준 방식으로 찾아 연결하고 서명 요청 | [`src/features/wallet.ts`](../src/features/wallet.ts) |
 
 ## 5. 데이터는 어디에 있나
@@ -99,10 +101,11 @@ sequenceDiagram
 | 서버가 금액 계산 | 브라우저가 보낸 금액을 믿지 않고 공시 가격 × 박수로 계산 | [`worker/index.ts`](../worker/index.ts) `createOrder` |
 | 결제 계정 제한 | 대납 계정과 수령 지갑으로는 결제 거래를 만들지 않음 | [`worker/index.ts`](../worker/index.ts) `createPayment` |
 | 주문 선점 | 처음 결제를 요청한 지갑만 그 주문을 결제할 수 있음 | [`worker/index.ts`](../worker/index.ts) `createPayment` |
+| 포인트 거래 재검증 | 포인트 적립·소각 거래도 브라우저가 기대한 형태로 다시 만들어 비교한 뒤에만 지갑에 보냄 | [`src/features/browser-payment.ts`](../src/features/browser-payment.ts), [`src/features/points-client.ts`](../src/features/points-client.ts) |
 | 거래 재검증 | 서버가 준 거래가 주문과 다르면 지갑에 보내지 않음 | [`src/features/browser-payment.ts`](../src/features/browser-payment.ts) `verifySponsoredTransaction` |
 | 지갑 변조 차단 | 지갑이 거래 내용이나 대납 서명을 바꾸면 전송하지 않음 | [`src/features/wallet.ts`](../src/features/wallet.ts) |
 | 확정 조건 | finalized + reference + 금액 · 수령인 · 토큰 · 대납 계정 · 결제 시간이 모두 맞아야 예약 확정 | [`src/features/browser-payment.ts`](../src/features/browser-payment.ts), [`src/features/payment-proof.ts`](../src/features/payment-proof.ts) `matchesPayment` |
-| 일일 한도 | Faucet 지갑당 하루 25 DUSD · 하루 총 500 DUSD, 대납 거래 하루 100건, 주문 하루 1,000건 | [`worker/index.ts`](../worker/index.ts) |
+| 일일 한도 | Faucet 지갑당 하루 25 DUSD · 하루 총 500 DUSD, 대납 거래 하루 100건, 주문 하루 1,000건, 포인트 교환 신청 하루 100건 | [`worker/index.ts`](../worker/index.ts) |
 | RPC 차단 대비 | Worker가 Devnet에 접속하지 못하면 브라우저가 최근 블록해시를 전달하고, Worker는 서명만 함 | [`worker/index.ts`](../worker/index.ts) `relayedBlockhash` |
 
 ## 7. 코드 구성
