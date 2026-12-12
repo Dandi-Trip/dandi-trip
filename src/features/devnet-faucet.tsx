@@ -133,7 +133,7 @@ export function DevnetFaucet() {
 
   return <Dialog open={open} onOpenChange={changeOpen}>
     <DialogTrigger asChild>
-      <Button variant="outline" size="sm" className="header-faucet gap-1.5 max-[500px]:px-2"><Droplets />Faucet</Button>
+      <Button variant="outline" size="sm" className="header-faucet gap-1.5 max-[500px]:px-2" aria-label="Faucet"><Droplets aria-hidden="true" /><span className="header-compact-label">Faucet</span></Button>
     </DialogTrigger>
     <DialogContent>
       <DialogHeader>

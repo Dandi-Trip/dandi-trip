@@ -10,6 +10,7 @@ import { StayTheme } from "./stay-theme";
 import { WalletMenu } from "./wallet-menu";
 import { useLanguage } from "./language";
 import { DevnetFaucet } from "./devnet-faucet";
+import { DandiPoints } from "./dandi-points";
 
 export function SiteHeader() {
   const { language, setLanguage, text } = useLanguage();
@@ -30,6 +31,7 @@ export function SiteHeader() {
           <StayTheme />
           <WalletMenu />
           <DevnetFaucet />
+          <DandiPoints />
           <Button variant="outline" size="sm" onClick={() => setBookingsOpen(true)}><Ticket />{text("내 예약", "My bookings")}</Button>
         </nav>
       </div>

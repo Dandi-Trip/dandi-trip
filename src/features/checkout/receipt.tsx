@@ -59,6 +59,9 @@ export function ReceiptView({ order, celebrate, onDone }: { order: Reservation; 
           <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("결제 금액", "Amount paid")}</dt><dd className="font-bold tabular-nums">{amount(order.total)}</dd></div>
           <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("결제 방법", "Payment")}</dt><dd>Solana Devnet · DUSD</dd></div>
           <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("네트워크 수수료", "Network fee")}</dt><dd>{text("0 · 단디트립 부담", "0 · covered by Dandi Trip")}</dd></div>
+          {order.sponsored.points > 0 ? (
+            <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("적립 포인트", "Points earned")}</dt><dd className="font-semibold text-primary">+{order.sponsored.points.toLocaleString("ko-KR")}P <span className="text-xs font-normal text-muted-foreground">{text("· 상단 '포인트'에서 확인", "· see Points in the header")}</span></dd></div>
+          ) : null}
           {order.signature ? (
             <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("블록체인 영수증", "On-chain receipt")}</dt>
               <dd><a className="inline-flex items-center gap-1 font-semibold text-primary underline underline-offset-4" href={explorerTxUrl(order.signature)} target="_blank" rel="noreferrer">{shortAddress(order.signature)} <ExternalLink className="size-3" aria-hidden="true" /></a></dd></div>
