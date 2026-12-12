@@ -98,7 +98,7 @@ Open **Workers & Pages → danditrip → Settings → Variables and Secrets**. A
 
 Clearing browser data removes local booking records. The demo does not share lodging inventory across browsers or devices. The Worker keeps the payment request state separately. Previously saved browser bookings can still be opened in their original payment currency.
 
-The faucet dispenses 25 DUSD per wallet per UTC day and caps total daily distribution at 500 DUSD. Checkout requests expire after 20 minutes. The Worker signs up to 100 sponsored transactions per UTC day. If a claim or payment fails, verify the RPC connection, the sponsor's SOL and DUSD reserves, and the buyer's DUSD balance before retrying. [Finalized faucet example](https://explorer.solana.com/tx/3cD7xStYssngfEW5Fb8JjNMSN6ugHfnbVCR75er7sRr8gNCbtpNYDTp1Zo92suuj9fbC322KEBt3WBA4BTfAEukW?cluster=devnet) · [Finalized sponsored payment example](https://explorer.solana.com/tx/3x7HnMLMZ74cYD5yu8AEfmEMSdqTj96VmAXeGTj2DgLEEt3TnoUH377mEcqiiiNvrozH9qdjdiSxBGM4i3Gbvshm?cluster=devnet).
+The faucet dispenses 1,000 DUSD per wallet per UTC day and caps total daily distribution at 20,000 DUSD. Checkout requests expire after 20 minutes. The Worker signs up to 100 sponsored transactions per UTC day. If a claim or payment fails, verify the RPC connection, the sponsor's SOL and DUSD reserves, and the buyer's DUSD balance before retrying. [Finalized faucet example](https://explorer.solana.com/tx/3cD7xStYssngfEW5Fb8JjNMSN6ugHfnbVCR75er7sRr8gNCbtpNYDTp1Zo92suuj9fbC322KEBt3WBA4BTfAEukW?cluster=devnet) · [Finalized sponsored payment example](https://explorer.solana.com/tx/3x7HnMLMZ74cYD5yu8AEfmEMSdqTj96VmAXeGTj2DgLEEt3TnoUH377mEcqiiiNvrozH9qdjdiSxBGM4i3Gbvshm?cluster=devnet).
 
 ## Deploy on Cloudflare Workers
 
