@@ -85,6 +85,23 @@ test("faucet claims require a configured service and valid wallet", async () => 
   assert.deepEqual(await invalid.json(), { error: "invalid_address" });
 });
 
+test("faucet explains token-account and operating-wallet addresses", async () => {
+  const { worker, signer, recipient, mint } = createWorker();
+  const claim = (address: string) => worker.fetch(new Request("https://danditrip.example/api/devnet/faucet", {
+    method: "POST", body: JSON.stringify({ address }),
+  }));
+
+  const offCurve = await claim(offCurveReference());
+  assert.equal(offCurve.status, 400);
+  assert.deepEqual(await offCurve.json(), { error: "address_not_wallet" });
+
+  for (const reserved of [signer.publicKey, recipient.publicKey, mint]) {
+    const response = await claim(reserved.toBase58());
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: "reserved_address" });
+  }
+});
+
 test("faucet signs with a browser-relayed blockhash when the Worker can't reach Devnet", async () => {
   const signer = Keypair.generate();
   const worker = new DevnetState({ storage: new MemoryStorage() }, {

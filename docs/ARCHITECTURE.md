@@ -102,7 +102,7 @@ sequenceDiagram
 | 거래 재검증 | 서버가 준 거래가 주문과 다르면 지갑에 보내지 않음 | [`src/features/browser-payment.ts`](../src/features/browser-payment.ts) `verifySponsoredTransaction` |
 | 지갑 변조 차단 | 지갑이 거래 내용이나 대납 서명을 바꾸면 전송하지 않음 | [`src/features/wallet.ts`](../src/features/wallet.ts) |
 | 확정 조건 | finalized + reference + 금액 · 수령인 · 토큰 · 대납 계정 · 결제 시간이 모두 맞아야 예약 확정 | [`src/features/browser-payment.ts`](../src/features/browser-payment.ts), [`src/features/payment-proof.ts`](../src/features/payment-proof.ts) `matchesPayment` |
-| 일일 한도 | Faucet 지갑당 하루 25 DUSD · 하루 총 500 DUSD, 대납 거래 하루 100건, 주문 하루 1,000건 | [`worker/index.ts`](../worker/index.ts) |
+| 일일 한도 | Faucet 지갑당 하루 1,000 DUSD · 하루 총 20,000 DUSD, 대납 거래 하루 100건, 주문 하루 1,000건 | [`worker/index.ts`](../worker/index.ts) |
 | RPC 차단 대비 | Worker가 Devnet에 접속하지 못하면 브라우저가 최근 블록해시를 전달하고, Worker는 서명만 함 | [`worker/index.ts`](../worker/index.ts) `relayedBlockhash` |
 
 ## 7. 코드 구성
