@@ -111,7 +111,7 @@ test("order endpoint rejects unknown stays and invalid guest counts", async () =
   }
 });
 
-test("faucet claims require a configured service and valid wallet", async () => {
+test("faucet direct-address endpoint is disabled; claims use Solana Pay", async () => {
   const worker = new DevnetState({ storage: new MemoryStorage() }, {
     ASSETS: { fetch: async () => new Response("static") },
     DEVNET_STATE: {} as never,
@@ -122,59 +122,11 @@ test("faucet claims require a configured service and valid wallet", async () => 
   assert.equal(unconfigured.status, 503);
 
   const { worker: configuredWorker } = createWorker();
-  const invalid = await configuredWorker.fetch(new Request("https://danditrip.example/api/devnet/faucet", {
+  const disabled = await configuredWorker.fetch(new Request("https://danditrip.example/api/devnet/faucet", {
     method: "POST", body: JSON.stringify({ address: "not-a-wallet" }),
   }));
-  assert.equal(invalid.status, 400);
-  assert.deepEqual(await invalid.json(), { error: "invalid_address" });
-});
-
-test("faucet explains token-account and operating-wallet addresses", async () => {
-  const { worker, signer, recipient, mint } = createWorker();
-  const claim = (address: string) => worker.fetch(new Request("https://danditrip.example/api/devnet/faucet", {
-    method: "POST", body: JSON.stringify({ address }),
-  }));
-
-  const offCurve = await claim(offCurveReference());
-  assert.equal(offCurve.status, 400);
-  assert.deepEqual(await offCurve.json(), { error: "address_not_wallet" });
-
-  for (const reserved of [signer.publicKey, recipient.publicKey, mint]) {
-    const response = await claim(reserved.toBase58());
-    assert.equal(response.status, 400);
-    assert.deepEqual(await response.json(), { error: "reserved_address" });
-  }
-});
-
-test("faucet signs with a browser-relayed blockhash when the Worker can't reach Devnet", async () => {
-  const signer = Keypair.generate();
-  const worker = new DevnetState({ storage: new MemoryStorage() }, {
-    ASSETS: { fetch: async () => new Response("static") },
-    DEVNET_STATE: {} as never,
-    DANDI_DEVNET_MINT: Keypair.generate().publicKey.toBase58(),
-    DANDI_DEVNET_RECIPIENT: Keypair.generate().publicKey.toBase58(),
-    DANDI_DEVNET_SIGNER_KEY: JSON.stringify(Array.from(signer.secretKey)),
-    DANDI_DEVNET_RPC_URL: "unreachable",
-  });
-  const claim = (body: object) => worker.fetch(new Request("https://danditrip.example/api/devnet/faucet", {
-    method: "POST", body: JSON.stringify({ address: Keypair.generate().publicKey.toBase58(), ...body }),
-  }));
-  assert.equal((await claim({})).status, 502);
-
-  const blockhash = Keypair.generate().publicKey.toBase58();
-  const response = await claim({ blockhash, lastValidBlockHeight: 1_000 });
-  assert.equal(response.status, 200);
-  const payload = await response.json() as { transaction: string; lastValidBlockHeight: number };
-  const transaction = Transaction.from(Buffer.from(payload.transaction, "base64"));
-  assert.equal(transaction.recentBlockhash, blockhash);
-  assert.ok(transaction.feePayer?.equals(signer.publicKey));
-  assert.ok(transaction.verifySignatures());
-  assert.equal(payload.lastValidBlockHeight, 1_000);
-
-  const relay = await worker.fetch(new Request("https://danditrip.example/api/devnet/blockhash", {
-    method: "POST", body: JSON.stringify({ blockhash: "bad" }),
-  }));
-  assert.equal(relay.status, 400);
+  assert.equal(disabled.status, 404);
+  assert.deepEqual(await disabled.json(), { error: "not_found" });
 });
 
 test("the Solana Pay endpoint returns the same partially signed USDC payment on retry", async () => {

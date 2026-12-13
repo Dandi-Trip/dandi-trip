@@ -40,7 +40,6 @@ export class DevnetState {
       if (request.method === "GET") return faucetPayMetadata(request);
       if (request.method === "POST") return claimFaucet(request, settings, this.state.storage, this.env, true);
     }
-    if (pathname === "/api/devnet/faucet" && request.method === "POST") return claimFaucet(request, settings, this.state.storage, this.env);
     if (pathname === "/api/devnet/orders" && request.method === "POST") return createOrder(request, settings, this.state.storage, escrowProgram(this.env));
 
     const host = pathname.match(/^\/api\/devnet\/escrow\/([a-f\d-]{36})$/i);

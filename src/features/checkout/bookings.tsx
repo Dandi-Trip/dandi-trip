@@ -12,27 +12,25 @@ import { listings } from "@/features/listings";
 import { amount, bookingCode, bookingName, STATUS, stayDates } from "./format";
 import { PaymentProgress } from "./payment-progress";
 import { ReceiptView } from "./receipt";
-import { PaymentMethods, type PayMethod, useWalletChoice } from "./wallet-choice";
+import { PaymentMethods } from "./wallet-choice";
 
 // Resumes an unpaid booking from My bookings with the same payment flow as checkout.
 function ResumePayment({ order, onUpdate, onBack }: { order: Reservation; onUpdate: (order: Reservation) => void; onBack: () => void }) {
   const { text } = useLanguage();
-  const choice = useWalletChoice();
-  const [method, setMethod] = useState<PayMethod>("qr");
   const [started, setStarted] = useState(() => order.status !== "pending" || Boolean(
     order.paymentObserved || getSavedSignature(order.id) || isPaymentUncertain(order.id),
   ));
 
   if (started) {
-    return <PaymentProgress order={order} method={method} choice={choice} onUpdate={onUpdate}
+    return <PaymentProgress order={order} onUpdate={onUpdate}
       onBack={() => (order.status === "pending" ? setStarted(false) : onBack())} />;
   }
 
   return (
     <section className="grid gap-4" aria-labelledby="method-title">
       <h3 id="method-title" className="font-bold">{text("결제 수단", "Pay with")}</h3>
-      <PaymentMethods method={method} onChange={setMethod} choice={choice} />
-      <Button variant="highlight" disabled={method === "wallet" && !(choice.activeWallet && choice.account)} onClick={() => setStarted(true)}>
+      <PaymentMethods />
+      <Button variant="highlight" onClick={() => setStarted(true)}>
         <Lock aria-hidden="true" /> {text(`결제 계속하기 · ${amount(order.total)}`, `Continue to pay · ${amount(order.total)}`)}
       </Button>
     </section>
