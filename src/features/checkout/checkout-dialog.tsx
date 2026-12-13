@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { CheckoutError, createReservation, type Reservation } from "@/features/checkout-service";
 import { DUSD_MAX_NIGHTS, getDevnetCheckoutConfig } from "@/features/devnet-checkout";
-import { addOnKrw, parseAddOns, type AddOnId, type PickupDetails } from "@/features/add-ons";
+import { addOnKrw, parseAddOns, type AddOnId, type AirportTransferTimes } from "@/features/add-ons";
 import { checkoutUnits, DUSD_UNITS } from "@/features/dusd";
 import { useLanguage } from "@/features/language";
 import { type Listing, translateListing } from "@/features/listings";
@@ -35,8 +35,9 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
   const party = Math.max(1, Math.min(listing.guests, guests));
   const nights = nightsBetween(arrival, departure);
   const [addOnIds, setAddOnIds] = useState<AddOnId[]>(["pickup"]);
-  const [pickup, setPickup] = useState<PickupDetails>({ flight: "", arrival: "", party, bags: party });
-  const addOns = parseAddOns({ ids: addOnIds, ...(addOnIds.includes("pickup") ? { pickup } : {}) }, listing.guests);
+  const [airportTimes, setAirportTimes] = useState<AirportTransferTimes>({});
+  const hasAirportTransfer = addOnIds.includes("pickup") || addOnIds.includes("sending");
+  const addOns = parseAddOns({ ids: addOnIds, ...(hasAirportTransfer ? { airportTimes } : {}) });
   const stayKrw = listing.krw * nights;
   const totalKrw = stayKrw + addOnKrw(addOnIds);
   const total = checkoutUnits(stayKrw, addOnKrw(addOnIds)).total / DUSD_UNITS;
@@ -68,7 +69,7 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
   async function confirmAndPay() {
     if (sending.current) return;
     if (addOns === "invalid") {
-      setError(new CheckoutError("픽업 정보를 확인해 주세요. 항공편 번호와 도착 시간이 필요해요.", "Check the pickup details. A flight number and arrival time are required."));
+      setError(new CheckoutError("선택한 공항 이동 시간을 입력해 주세요.", "Enter a time for each selected airport transfer."));
       return;
     }
     sending.current = true;
@@ -123,8 +124,8 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
                     </div>
                   </section>
 
-                  <AddOnsPicker selected={addOnIds} onToggle={toggleAddOn} pickup={pickup} onPickup={setPickup} maxParty={listing.guests} disabled={Boolean(order)} />
-                  {addOns === "invalid" ? <p className="-mt-4 text-sm text-muted-foreground">{text("항공편 번호와 도착 시간을 입력하면 결제할 수 있어요.", "Enter the flight number and arrival time to continue.")}</p> : null}
+                  <AddOnsPicker selected={addOnIds} onToggle={toggleAddOn} airportTimes={airportTimes} onAirportTimes={setAirportTimes} disabled={Boolean(order)} />
+                  {addOns === "invalid" ? <p className="-mt-4 text-sm text-muted-foreground">{text("선택한 공항 이동 시간을 입력하면 결제할 수 있어요.", "Enter a time for each selected airport transfer to continue.")}</p> : null}
 
                   {escrowAvailable && addOnIds.length === 0 ? (
                     <section className="grid gap-3" aria-labelledby="settlement-title">

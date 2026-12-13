@@ -1,5 +1,5 @@
 import { PublicKey } from "@solana/web3.js";
-import { addOnKey, addOnKrw, parseAddOns, type AddOnId, type PickupDetails } from "../src/features/add-ons";
+import { addOnKey, addOnKrw, parseAddOns, type AddOnId, type AddOnSelection } from "../src/features/add-ons";
 import { checkoutUnits, DUSD_UNITS, toUnits } from "../src/features/dusd";
 import { listings } from "../src/features/listings";
 import type { DurableObjectState, Env } from "./bindings";
@@ -23,7 +23,7 @@ type Order = {
   guests: number;
   reference: string;
   amount: number;
-  addOns?: { ids: AddOnId[]; pickup?: PickupDetails; amount: number; wallet: string };
+  addOns?: AddOnSelection & { amount: number; wallet: string };
   createdAt: string;
   expiresAt: string;
   escrow?: EscrowOrder;
@@ -54,7 +54,7 @@ function orderQuote(body: Record<string, unknown>) {
   const departure = dateNumber(checkOut);
   if (!listing || !Number.isFinite(arrival) || !(departure > arrival) || departure - arrival > 30 * 86_400_000 ||
       typeof guests !== "number" || !Number.isInteger(guests) || guests < 1 || guests > listing.guests) return undefined;
-  const addOns = parseAddOns(body.addOns, listing.guests);
+  const addOns = parseAddOns(body.addOns);
   if (addOns === "invalid") return undefined;
   const nights = (departure - arrival) / 86_400_000;
   const units = checkoutUnits(listing.krw * nights, addOnKrw(addOns?.ids));

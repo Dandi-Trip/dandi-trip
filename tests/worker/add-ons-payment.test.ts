@@ -8,7 +8,7 @@ import { checkoutUnits } from "../../src/features/dusd";
 import { matchesPayment } from "../../src/features/payment-proof";
 import { createWorker, offCurveReference } from "../support/worker";
 
-const pickup = { flight: "ke1403", arrival: "14:30", party: 4, bags: 4 };
+const airportTimes = { pickupTime: "14:30" };
 
 test("the demo checkout converts 279,000 KRW to exactly 186 USDC and settles it by payee", () => {
   assert.deepEqual(checkoutUnits(200_000, 79_000), { stay: 133_333_333, addOns: 52_666_667, total: 186_000_000 });
@@ -32,7 +32,7 @@ test("one sponsored transaction pays the stay and the add-ons to separate wallet
   const rejected = await post("orders", { ...stay, reference: offCurveReference(), addOns: { ids: ["pickup"] } });
   assert.equal(rejected.status, 400);
 
-  const response = await post("orders", { ...stay, reference, blockhash, lastValidBlockHeight: 1000, addOns: { ids: ["pickup"], pickup } });
+  const response = await post("orders", { ...stay, reference, blockhash, lastValidBlockHeight: 1000, addOns: { ids: ["pickup"], airportTimes } });
   assert.equal(response.status, 201);
   const order = await response.json() as { id: string; amount: number; addOns: { ids: string[]; amount: number; wallet: string }; createdAt: string; expiresAt: string };
   assert.equal(order.amount, 133.333333);
