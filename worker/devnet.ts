@@ -9,6 +9,7 @@ import {
   Connection,
   Keypair,
   PublicKey,
+  SystemProgram,
   Transaction,
 } from "@solana/web3.js";
 import bs58 from "bs58";
@@ -137,8 +138,15 @@ function tokenTransfer(settings: DevnetSettings, recent: Blockhash, owner: Publi
   return new Transaction({ feePayer: settings.signer.publicKey, ...recent }).add(...transferInstructions(settings, owner, recipient, amount, reference));
 }
 
-export function buildFaucetTransfer(settings: DevnetSettings, recent: Blockhash, recipient: PublicKey, amount: number) {
+const MEMO_PROGRAM_ID = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
+export const FAUCET_SOL_LAMPORTS = 2_000_000;
+
+export function buildFaucetTransfer(settings: DevnetSettings, recent: Blockhash, recipient: PublicKey, amount: number, claimId: string) {
   const transaction = tokenTransfer(settings, recent, settings.signer.publicKey, recipient, amount);
+  transaction.add(
+    SystemProgram.transfer({ fromPubkey: settings.signer.publicKey, toPubkey: recipient, lamports: FAUCET_SOL_LAMPORTS }),
+    { keys: [], programId: MEMO_PROGRAM_ID, data: Buffer.from(`dandi-faucet:${claimId}`) },
+  );
   transaction.sign(settings.signer);
   return { raw: transaction.serialize(), signature: bs58.encode(transaction.signature!) };
 }

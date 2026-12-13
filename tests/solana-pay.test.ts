@@ -29,7 +29,7 @@ test("Solana Pay link points wallets at the order's transaction request", async 
   assert.equal(order.payUrl, `solana:https://danditrip.example/api/devnet/pay/${order.id}`);
 });
 
-test("Solana Pay request returns a sponsor-signed DUSD transfer that carries the order reference", async () => {
+test("Solana Pay request returns a sponsor-signed USDC transfer that carries the order reference", async () => {
   const { worker, signer, recipient, mint, reference, order } = await openOrder();
   const guest = Keypair.generate().publicKey;
   const blockhash = Keypair.generate().publicKey.toBase58();
@@ -37,7 +37,7 @@ test("Solana Pay request returns a sponsor-signed DUSD transfer that carries the
   const response = await requestPayment(worker, order.id, { account: guest.toBase58(), blockhash, lastValidBlockHeight: 2_000 });
   assert.equal(response.status, 200);
   const payload = await response.json() as { transaction: string; message: string };
-  assert.equal(payload.message, "Pay Dandi Trip with Devnet DUSD. Network fees are sponsored.");
+  assert.equal(payload.message, "Pay Dandi Trip with Devnet USDC. Network fees are sponsored.");
 
   const transaction = Transaction.from(Buffer.from(payload.transaction, "base64"));
   assert.ok(transaction.feePayer?.equals(signer.publicKey), "Dandi Trip's sponsor pays the network fee");

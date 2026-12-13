@@ -79,8 +79,8 @@ test("browser checkout preserves the sponsored order and reuses an identical hol
   assert.deepEqual(placements, [booking.reference]);
   await assert.rejects(prepareWalletPayment(booking.id, Keypair.generate().publicKey.toBase58(), "en"), {
     status: 422,
-    message: "DUSD 잔액이 부족해요. 상단의 DUSD 받기에서 토큰을 받은 뒤 다시 시도해 주세요.",
-    english: "Your DUSD balance is too low. Use Get DUSD in the header, then try again.",
+    message: "USDC 잔액이 부족해요. 상단의 USDC 받기에서 토큰을 받은 뒤 다시 시도해 주세요.",
+    english: "Your USDC balance is too low. Use Get USDC in the header, then try again.",
   });
 
   assert.deepEqual(getLocallyUnavailable("2026-12-13", "2026-12-14"), [listing.id]);

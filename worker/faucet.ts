@@ -3,11 +3,9 @@ import { PublicKey } from "@solana/web3.js";
 import { buildFaucetTransfer, connectDevnet, parsePublicKey, relayedBlockhash, type DevnetSettings } from "./devnet";
 import { fail, json, readJson } from "./http";
 
-// Lowered from 1,000 while the faucet wallet holds less than one 1,000 DUSD claim.
-export const FAUCET_AMOUNT = 200;
-const FAUCET_DAILY_TOTAL = 20_000; // DUSD a day across all wallets (100 claims at 200)
-const FAUCET_WALLET_DAILY_LIMIT = 1;
-// A claim whose transaction never landed may be re-signed this many times a day. Each re-sign counts against the daily total.
+export const FAUCET_AMOUNT = 1_000;
+const FAUCET_DAILY_TOTAL = 20_000; // Maximum 20 fresh claims per UTC day at 1,000 USDC each.
+// A claim whose transaction never landed may be re-signed this many times. Each re-sign counts against the daily total.
 const FAUCET_RETRY_LIMIT = 3;
 const FAUCET_CLAIM_LEASE_MS = 30_000;
 
@@ -19,11 +17,16 @@ type FaucetClaim = {
   transaction?: string;
   lastValidBlockHeight?: number;
   retries?: number;
+  amount?: number;
 };
 
 export async function claimFaucet(request: Request, settings: DevnetSettings, storage: DurableObjectState["storage"], env: Env) {
   const body = await readJson(request);
   if (!body) return fail("invalid_json", 400);
+  const claimId = body.claimId;
+  if (claimId !== undefined && (typeof claimId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(claimId))) {
+    return fail("invalid_claim_id", 400);
+  }
   const recipient = parsePublicKey(body.address, false);
   if (!recipient) return fail("invalid_address", 400);
   // Token accounts and program-derived addresses are off-curve: tokens sent to them can't be used by a wallet.
@@ -32,9 +35,9 @@ export async function claimFaucet(request: Request, settings: DevnetSettings, st
     return fail("reserved_address", 400);
   }
   const date = new Date().toISOString().slice(0, 10);
-  const walletKey = `faucet:${date}:${recipient.toBase58()}`;
   const totalKey = `faucet-total:${date}`;
-  const claimKey = `faucet-claim:${date}:${recipient.toBase58()}`;
+  // Keep the old key for cached clients; a fresh client-generated ID represents each new click.
+  const claimKey = `faucet-claim:${date}:${recipient.toBase58()}${claimId ? `:${claimId}` : ""}`;
   const prior = await storage.get<FaucetClaim>(claimKey);
   // The signed claim to replace with a fresh transaction, when the earlier one can no longer land.
   let replace: string | undefined;
@@ -47,7 +50,7 @@ export async function claimFaucet(request: Request, settings: DevnetSettings, st
         if (!canRetry) return fail("faucet_daily_limit", 429);
         replace = prior.signature;
       } else {
-        return json({ signature: prior.signature, amount: FAUCET_AMOUNT, mint: settings.mint.toBase58(),
+        return json({ signature: prior.signature, amount: prior.amount ?? 200, mint: settings.mint.toBase58(),
           transaction: prior.transaction, lastValidBlockHeight: prior.lastValidBlockHeight });
       }
     } else {
@@ -66,7 +69,7 @@ export async function claimFaucet(request: Request, settings: DevnetSettings, st
       } catch {
         // The stored signature remains the idempotency key if submission was ambiguous.
       }
-      if (!replace) return json({ signature: prior.signature, amount: FAUCET_AMOUNT, mint: settings.mint.toBase58() });
+      if (!replace) return json({ signature: prior.signature, amount: prior.amount ?? 200, mint: settings.mint.toBase58() });
     }
   }
   const leaseId = crypto.randomUUID();
@@ -74,48 +77,47 @@ export async function claimFaucet(request: Request, settings: DevnetSettings, st
   const reservation = await storage.transaction(async (tx) => {
     const existing = await tx.get<FaucetClaim>(claimKey);
     if (existing?.state === "signed" && existing.signature) {
-      if (!replace || existing.signature !== replace) return { status: "signed" as const, signature: existing.signature };
+      if (!replace || existing.signature !== replace) return { status: "signed" as const, signature: existing.signature, amount: existing.amount ?? 200 };
       const total = await tx.get<number>(totalKey) ?? 0;
       const retries = (existing.retries ?? 0) + 1;
-      if (retries > FAUCET_RETRY_LIMIT || total + FAUCET_AMOUNT > FAUCET_DAILY_TOTAL) return { status: "limited" as const };
-      await tx.put(totalKey, total + FAUCET_AMOUNT);
-      await tx.put(claimKey, { state: "building", leaseId, createdAt: now, retries } satisfies FaucetClaim);
-      return { status: "reserved" as const, retrying: false, wallet: false, previous: existing };
+      const amount = existing.amount ?? 200;
+      if (retries > FAUCET_RETRY_LIMIT || total + amount > FAUCET_DAILY_TOTAL) return { status: "limited" as const };
+      await tx.put(totalKey, total + amount);
+      await tx.put(claimKey, { state: "building", leaseId, createdAt: now, retries, amount } satisfies FaucetClaim);
+      return { status: "reserved" as const, retrying: false, amount, previous: existing };
     }
     if (existing?.state === "building" && now - existing.createdAt < FAUCET_CLAIM_LEASE_MS) return { status: "busy" as const };
     const retrying = existing?.state === "building";
-    const walletCount = await tx.get<number>(walletKey) ?? 0;
     const total = await tx.get<number>(totalKey) ?? 0;
-    if (!retrying && (walletCount >= FAUCET_WALLET_DAILY_LIMIT || total + FAUCET_AMOUNT > FAUCET_DAILY_TOTAL)) {
+    const amount = existing?.amount ?? (existing ? 200 : FAUCET_AMOUNT);
+    if (!retrying && total + amount > FAUCET_DAILY_TOTAL) {
       return { status: "limited" as const };
     }
     if (!retrying) {
-      await tx.put(walletKey, walletCount + 1);
-      await tx.put(totalKey, total + FAUCET_AMOUNT);
+      await tx.put(totalKey, total + amount);
     }
-    await tx.put(claimKey, { state: "building", leaseId, createdAt: now, retries: existing?.retries } satisfies FaucetClaim);
-    return { status: "reserved" as const, retrying, wallet: !retrying, previous: undefined };
+    await tx.put(claimKey, { state: "building", leaseId, createdAt: now, retries: existing?.retries, amount } satisfies FaucetClaim);
+    return { status: "reserved" as const, retrying, amount, previous: undefined };
   });
-  if (reservation.status === "signed") return json({ signature: reservation.signature, amount: FAUCET_AMOUNT, mint: settings.mint.toBase58() });
+  if (reservation.status === "signed") return json({ signature: reservation.signature, amount: reservation.amount, mint: settings.mint.toBase58() });
   if (reservation.status === "busy") return fail("faucet_claim_in_progress", 409);
   if (reservation.status === "limited") return fail("faucet_daily_limit", 429);
 
   let persisted = false;
   let allocatedBudget = !reservation.retrying;
-  const allocatedWallet = reservation.wallet;
   try {
     const connection = await connectDevnet(env).catch(() => undefined);
     const recent = connection ? await connection.getLatestBlockhash("confirmed") : await relayedBlockhash(storage, body);
     if (!recent) throw new Error("devnet_unavailable");
     const { lastValidBlockHeight } = recent;
-    const { raw, signature } = buildFaucetTransfer(settings, recent, recipient, FAUCET_AMOUNT);
+    const { raw, signature } = buildFaucetTransfer(settings, recent, recipient, reservation.amount, claimId ?? "legacy");
     const serialized = raw.toString("base64");
     const saved = await storage.transaction(async (tx) => {
       const current = await tx.get<FaucetClaim>(claimKey);
       if (current?.state !== "building" || current.leaseId !== leaseId) return false;
       await tx.put(claimKey, {
         state: "signed", signature, transaction: serialized, lastValidBlockHeight,
-        createdAt: current.createdAt, retries: current.retries,
+        createdAt: current.createdAt, retries: current.retries, amount: current.amount,
       } satisfies FaucetClaim);
       return true;
     });
@@ -123,11 +125,11 @@ export async function claimFaucet(request: Request, settings: DevnetSettings, st
     persisted = true;
     allocatedBudget = false;
     if (!connection) {
-      return json({ signature, amount: FAUCET_AMOUNT, mint: settings.mint.toBase58(),
+      return json({ signature, amount: reservation.amount, mint: settings.mint.toBase58(),
         transaction: serialized, lastValidBlockHeight });
     }
     await connection.sendRawTransaction(raw, { skipPreflight: false, maxRetries: 2 });
-    return json({ signature, amount: FAUCET_AMOUNT, mint: settings.mint.toBase58() });
+    return json({ signature, amount: reservation.amount, mint: settings.mint.toBase58() });
   } catch {
     if (!persisted) {
       await storage.transaction(async (tx) => {
@@ -138,12 +140,8 @@ export async function claimFaucet(request: Request, settings: DevnetSettings, st
           else await tx.delete(claimKey);
         }
         if (allocatedBudget) {
-          if (allocatedWallet) {
-            const walletCount = await tx.get<number>(walletKey) ?? 1;
-            await tx.put(walletKey, Math.max(0, walletCount - 1));
-          }
-          const total = await tx.get<number>(totalKey) ?? FAUCET_AMOUNT;
-          await tx.put(totalKey, Math.max(0, total - FAUCET_AMOUNT));
+          const total = await tx.get<number>(totalKey) ?? reservation.amount;
+          await tx.put(totalKey, Math.max(0, total - reservation.amount));
         }
       });
     }

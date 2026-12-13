@@ -138,7 +138,7 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
                       <div role="radiogroup" aria-labelledby="settlement-title" className="grid gap-3">
                         <MethodOption selected={paymentMode === "direct"} onSelect={() => setPaymentMode("direct")} disabled={Boolean(order)}
                           icon={<Wallet className="size-5" aria-hidden="true" />} title={text("즉시 결제", "Pay directly")}
-                          detail={text("DUSD를 숙소 수령 지갑으로 바로 보내요.", "Send DUSD directly to the stay’s receiving wallet.")} />
+                          detail={text("USDC를 숙소 수령 지갑으로 바로 보내요.", "Send USDC directly to the stay’s receiving wallet.")} />
                         <MethodOption selected={paymentMode === "escrow"} onSelect={() => setPaymentMode("escrow")} disabled={Boolean(order)}
                           icon={<Lock className="size-5" aria-hidden="true" />} title={text("단디 커버 에스크로", "Dandi Cover escrow")}
                           detail={text("체크인을 확인할 때까지 결제금을 예약 금고에 보관해요.", "Hold your payment in the booking vault until check-in is confirmed.")} />

@@ -150,7 +150,7 @@ export function EscrowHost() {
             const label = status === "funded" ? text("결제 완료 · 체크인 전", "Paid · awaiting check-in") : status === "checked-in" ? text("체크인 완료", "Checked in") : status === "cancelled" ? text("취소 및 환불 완료", "Cancelled and refunded") : status === "settled" ? text("정산 완료", "Settled") : chain[order.id] === null ? text("온체인 에스크로를 찾지 못했어요", "On-chain escrow not found") : text("Devnet 상태 확인 중", "Checking Devnet status");
             return <article key={order.id} className="grid gap-3 border border-border p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div><h3 className="font-semibold">{name}</h3><p className="mt-1 text-sm text-muted-foreground">{order.checkIn} – {order.checkOut} · {order.guests} {text("명", "guests")} · {order.total.toFixed(2)} DUSD</p></div>
+                <div><h3 className="font-semibold">{name}</h3><p className="mt-1 text-sm text-muted-foreground">{order.checkIn} – {order.checkOut} · {order.guests} {text("명", "guests")} · {order.total.toFixed(2)} USDC</p></div>
                 <span className="bg-secondary px-2 py-1 text-xs font-semibold text-secondary-foreground">{label}</span>
               </div>
               {status === "checked-in" ? <p className="text-sm" role="timer" aria-live="polite">{seconds && seconds > 0 ? text(`정산 가능까지 ${seconds}초`, `${seconds} seconds until settlement`) : text("정산을 진행할 수 있어요.", "Settlement is ready.")}</p> : null}

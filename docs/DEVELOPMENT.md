@@ -37,7 +37,7 @@ CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false npx wrangler dev --local --ip 127.0.
 
 ## Configure the Devnet token
 
-DUSD is Dandi Trip's Devnet test token. It uses the standard SPL Token-2022 program with six decimals and the on-mint metadata extension. The site uses direct transfers to the booking recipient.
+USDC is Dandi Trip's Devnet test token. It uses the standard SPL Token-2022 program with six decimals and the on-mint metadata extension. The site uses direct transfers to the booking recipient.
 
 The demo mint is `7i2L1n4jU3ydcbzQaQEiboB3JiN3F1yNpHHKXmowkJF4`. To issue a separate mint, follow the provisioning steps below. [View the demo mint on Devnet](https://explorer.solana.com/address/7i2L1n4jU3ydcbzQaQEiboB3JiN3F1yNpHHKXmowkJF4?cluster=devnet).
 
@@ -52,7 +52,7 @@ spl-token --url "$dandi_rpc" --program-id "$dandi_token_program" --fee-payer "$D
   create-token --decimals 6 --enable-metadata
 
 spl-token --url "$dandi_rpc" --program-id "$dandi_token_program" --fee-payer "$DANDI_MINT_AUTHORITY_KEYPAIR" --owner "$DANDI_MINT_AUTHORITY_KEYPAIR" \
-  initialize-metadata "$DANDI_MINT_ADDRESS" "Dandi Test USD" DUSD https://danditrip.moaseoul.com/brand/dandi-test-usd.json
+  initialize-metadata "$DANDI_MINT_ADDRESS" "USD Coin" USDC https://danditrip.moaseoul.com/brand/usdc.json
 
 spl-token --url "$dandi_rpc" --program-id "$dandi_token_program" --fee-payer "$DANDI_MINT_AUTHORITY_KEYPAIR" --owner "$DANDI_MINT_AUTHORITY_KEYPAIR" \
   create-account "$DANDI_MINT_ADDRESS"
@@ -62,7 +62,9 @@ spl-token --url "$dandi_rpc" --program-id "$dandi_token_program" --fee-payer "$D
   transfer "$DANDI_MINT_ADDRESS" 1000 "$DANDI_SPONSOR_ADDRESS" --fund-recipient --allow-unfunded-recipient
 ```
 
-Keep the mint authority offline. The sponsor dispenses pre-minted DUSD from its Token-2022 associated token account. The sponsor also pays for checkout transaction fees and any missing merchant token account. Use a distinct recipient wallet for booking proceeds and monitor the sponsor's Devnet SOL and DUSD balances.
+Keep the mint authority offline. The sponsor dispenses pre-minted USDC from its Token-2022 associated token account. The sponsor also pays for checkout transaction fees and any missing merchant token account. Use a distinct recipient wallet for booking proceeds and monitor the sponsor's Devnet SOL and USDC balances.
+
+For the existing demo mint, `node scripts/update-devnet-token-metadata.mjs` previews the current and target on-chain name, symbol, and metadata URI. The mint metadata update authority is the keypair in `.data/dandi-devnet-mint-authority.json` in the original `yado` checkout. After the new `public/brand/usdc.json` and token image are deployed, set `DANDI_MINT_AUTHORITY_KEYPAIR` to that local file path and `DANDI_METADATA_FEE_PAYER_KEYPAIR` to `.data/escrow-devnet/local-deployment-payer.json`, then run the script with `--apply`. It verifies both public keys and Devnet before signing, then reads the mint again to confirm the result. The sponsor pays metadata transaction fees because the authority has no SOL. The mint address and token balances do not change.
 
 ## Configure the Worker
 
@@ -84,7 +86,7 @@ DANDI_DEVNET_RECIPIENT=<public-booking-recipient-address>
 DANDI_DEVNET_SIGNER_KEY=<sponsor-keypair-json-array>
 ```
 
-Run `solana-keygen new --outfile "$DANDI_SPONSOR_KEYPAIR"` to create a dedicated sponsor keypair if needed. Set `DANDI_SPONSOR_KEYPAIR` to a local file path outside the Git checkout first. `solana-keygen pubkey "$DANDI_SPONSOR_KEYPAIR"` returns the public address to fund with Devnet SOL and DUSD. Use a second keypair file for `DANDI_MINT_AUTHORITY_KEYPAIR` if you are provisioning a new mint. The Worker only needs the sponsor keypair.
+Run `solana-keygen new --outfile "$DANDI_SPONSOR_KEYPAIR"` to create a dedicated sponsor keypair if needed. Set `DANDI_SPONSOR_KEYPAIR` to a local file path outside the Git checkout first. `solana-keygen pubkey "$DANDI_SPONSOR_KEYPAIR"` returns the public address to fund with Devnet SOL and USDC. Use a second keypair file for `DANDI_MINT_AUTHORITY_KEYPAIR` if you are provisioning a new mint. The Worker only needs the sponsor keypair.
 
 ### Cloudflare settings
 
@@ -92,14 +94,14 @@ Open **Workers & Pages → danditrip → Settings → Variables and Secrets**. A
 
 ## Try a Devnet payment
 
-1. Create a separate test buyer wallet and switch it to Devnet. The buyer can start with zero SOL. On another device, open **Faucet → Show QR to claim on phone** and scan the QR with your phone camera. The link opens the faucet on the phone. Connect a wallet or paste its address, then select **Get DUSD**. The faucet also accepts wallet address QR images directly. Use a site address your phone can reach to scan across devices.
+1. Create a separate test buyer wallet and switch it to Devnet. The buyer can start with zero SOL. On another device, open **Faucet → Show QR to claim on phone** and scan the QR with your phone camera. The link opens the faucet on the phone. Connect a wallet or paste its address, then select **Get USDC**. The faucet also accepts wallet address QR images directly. Use a site address your phone can reach to scan across devices.
 2. Wait for the faucet transfer to confirm, then open a stay and choose dates. Use a Devnet Wallet Standard browser extension with `solana:signTransaction` support or a mobile wallet that supports Solana Pay transaction requests on Devnet. Use an HTTPS site reachable from the phone for mobile QR checkout.
-3. Approve the DUSD transfer. The Worker signs first as fee payer. The guest's wallet approves the token transfer. The browser checks the finalized Devnet transfer against the booking reference, Token-2022 mint, recipient, amount and fee payer.
+3. Approve the USDC transfer. The Worker signs first as fee payer. The guest's wallet approves the token transfer. The browser checks the finalized Devnet transfer against the booking reference, Token-2022 mint, recipient, amount and fee payer.
 4. Open **My bookings** in the same browser to check the saved booking or open its public transaction in the Devnet explorer.
 
 Clearing browser data removes local booking records. The demo does not share lodging inventory across browsers or devices. The Worker keeps the payment request state separately. Previously saved browser bookings can still be opened in their original payment currency.
 
-The faucet dispenses 200 DUSD per wallet per UTC day and caps total daily distribution at 20,000 DUSD. When a signed claim never lands on Devnet, the browser can ask for a fresh transaction up to three times a day; each re-sign counts against the daily total. Checkout requests expire after 20 minutes. The Worker signs up to 100 sponsored transactions per UTC day. If a claim or payment fails, verify the RPC connection, the sponsor's SOL and DUSD reserves, and the buyer's DUSD balance before retrying. [Finalized faucet example](https://explorer.solana.com/tx/3cD7xStYssngfEW5Fb8JjNMSN6ugHfnbVCR75er7sRr8gNCbtpNYDTp1Zo92suuj9fbC322KEBt3WBA4BTfAEukW?cluster=devnet) · [Finalized sponsored payment example](https://explorer.solana.com/tx/3x7HnMLMZ74cYD5yu8AEfmEMSdqTj96VmAXeGTj2DgLEEt3TnoUH377mEcqiiiNvrozH9qdjdiSxBGM4i3Gbvshm?cluster=devnet).
+Each faucet click dispenses 1,000 USDC and 0.002 Devnet SOL in one sponsor-funded transaction. The recipient needs no SOL to receive the tokens: the sponsor also pays the transaction fee and the recipient token account's storage deposit. A client-generated claim ID keeps network retries idempotent while allowing another click for the same wallet. The faucet caps total daily distribution at 20,000 USDC (20 fresh claims) across all wallets. When a signed claim never lands on Devnet, the browser can ask for a fresh transaction up to three times for that claim; each re-sign counts against the UTC-day total. Checkout requests expire after 20 minutes. The Worker signs up to 100 sponsored transactions per UTC day. Refill the sponsor before fewer than 1,000 USDC remain. If a claim or payment fails, verify the RPC connection, the sponsor's SOL and USDC reserves, and the buyer's USDC balance before retrying. [Finalized faucet example](https://explorer.solana.com/tx/3cD7xStYssngfEW5Fb8JjNMSN6ugHfnbVCR75er7sRr8gNCbtpNYDTp1Zo92suuj9fbC322KEBt3WBA4BTfAEukW?cluster=devnet) · [Finalized sponsored payment example](https://explorer.solana.com/tx/3x7HnMLMZ74cYD5yu8AEfmEMSdqTj96VmAXeGTj2DgLEEt3TnoUH377mEcqiiiNvrozH9qdjdiSxBGM4i3Gbvshm?cluster=devnet).
 
 ## Deploy the escrow program on Devnet
 

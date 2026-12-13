@@ -25,7 +25,7 @@ function paymentOrder() {
   };
 }
 
-// A sponsored DUSD transfer exactly as the Worker builds it, co-signed by the guest.
+// A sponsored USDC transfer exactly as the Worker builds it, co-signed by the guest.
 function sponsoredTransfer(order: ReturnType<typeof paymentOrder>, sponsor: Keypair, payer: Keypair, units = 1_800_000n) {
   const mint = new PublicKey(order.sponsored.mint);
   const recipient = new PublicKey(order.recipient);
@@ -94,7 +94,7 @@ test("a rate-limited Devnet request preserves the retry delay", async (t) => {
   await assert.rejects(findBrowserPayment(paymentOrder()), { status: 429, retryAfterMs: 17_000 });
 });
 
-test("a DUSD receipt requires the exact Token-2022 transfer and its configured sponsoring payer", async (t) => {
+test("a USDC receipt requires the exact Token-2022 transfer and its configured sponsoring payer", async (t) => {
   const sponsor = Keypair.generate();
   const payer = Keypair.generate();
   const order = { ...paymentOrder(), sponsored: { ...paymentOrder().sponsored, feePayer: sponsor.publicKey.toBase58() } };

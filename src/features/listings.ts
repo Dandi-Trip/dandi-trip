@@ -15,7 +15,7 @@ export type Listing = {
   details: string;
   description: string;
   guests: number;
-  /** Nightly rate in KRW. Checkout converts it to DUSD at the demo rate. */
+  /** Nightly rate in KRW. Checkout converts it to USDC at the demo rate. */
   krw: number;
   rating: string;
   amenities: string[];

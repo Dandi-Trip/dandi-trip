@@ -40,7 +40,7 @@ function FaucetClaimQr() {
     <p className="text-sm text-muted-foreground">{localLink
       ? text("다른 기기에서 스캔하려면 휴대폰에서 접속 가능한 사이트 주소로 열어 주세요.", "For scanning from another device, open this page on a site your phone can reach.")
       : text("휴대폰 카메라로 찍고 받을 지갑을 선택해 주세요.", "Scan with your phone camera, then choose the wallet that should receive the tokens.")}</p>
-    {image ? <Image src={image} alt={text("DUSD 받기 링크 QR", "QR code for the DUSD claim page")} width={144} height={144} unoptimized />
+    {image ? <Image src={image} alt={text("USDC 받기 링크 QR", "QR code for the USDC claim page")} width={144} height={144} unoptimized />
       : <p role="status" className="text-sm">{failed ? text("아래 링크로 받을 수 있어요.", "You can use the link below.") : text("QR 준비 중…", "Preparing QR…")}</p>}
     {link && <Button asChild variant="outline" size="sm"><a href={link}>{text("받기 링크 열기", "Open claim link")}</a></Button>}
   </section>;
@@ -133,10 +133,10 @@ export function DevnetFaucet() {
     </DialogTrigger>
     <DialogContent>
       <DialogHeader>
-        <DialogTitle>{text("Devnet 토큰 받기", "Get Devnet tokens")}</DialogTitle>
+        <DialogTitle className="flex items-center gap-2"><Image src="/brand/usdc-token.svg" alt="" width={40} height={40} aria-hidden="true" />{text("USDC 받기", "Get USDC")}</DialogTitle>
         <DialogDescription>{fromClaimLink
-          ? text("받을 지갑을 연결하거나 주소를 붙여넣고 DUSD 받기를 눌러 주세요.", "Connect the receiving wallet or paste its address, then select Get DUSD.")
-          : text("예약 결제에 쓸 DUSD 테스트 토큰을 받을 수 있어요.", "Get DUSD test tokens for a demo booking on Solana Devnet.")}</DialogDescription>
+          ? text("받을 지갑을 연결하거나 주소를 붙여넣고 받기를 눌러 주세요. 클릭마다 1,000 USDC와 0.002 Devnet SOL을 보내요.", "Connect the receiving wallet or paste its address. Each claim sends 1,000 USDC and 0.002 Devnet SOL.")
+          : text("클릭마다 예약용 1,000 USDC와 0.002 Devnet SOL을 받을 수 있어요.", "Each claim sends 1,000 USDC and 0.002 Devnet SOL for bookings.")}</DialogDescription>
       </DialogHeader>
       <FaucetForm />
       {!fromClaimLink && <div className="grid gap-2 border-t border-border pt-3">
@@ -217,20 +217,20 @@ function FaucetForm() {
       return;
     }
     const recipient = checked.address;
+    const claimId = crypto.randomUUID();
     setBusy(true);
     setScanning(false);
     const request = async (extra: Record<string, string> = {}) => {
       const response = await fetch("/api/devnet/faucet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ address: recipient, ...extra, ...(await recentDevnetBlockhash()) }),
+        body: JSON.stringify({ address: recipient, claimId, ...extra, ...(await recentDevnetBlockhash()) }),
       });
       return { response, result: await response.json().catch(() => null) };
     };
     try {
       let { response, result } = await request();
-      // A claim signed earlier today may never have landed (for example when the faucet ran low).
-      // If Devnet has no record of it, ask the faucet once for a fresh transaction.
+      // If this claim's signed transaction never landed, ask for a fresh signature for the same click.
       if (response.ok && typeof result?.signature === "string" && typeof result.transaction === "string") {
         try {
           await sendSignedDevnetTransaction(result.transaction);
@@ -241,7 +241,7 @@ function FaucetForm() {
         }
       }
       if (response.status === 429) {
-        setError(text("Faucet 요청 한도에 도달했어요. 나중에 다시 시도해 주세요.", "The faucet request limit was reached. Try again later."));
+        setError(text("오늘의 Faucet 전체 지급 한도에 도달했어요. 나중에 다시 시도해 주세요.", "The faucet's daily total has been reached. Try again later."));
       } else if (response.status === 400) {
         setError(addressError(typeof result?.error === "string" ? result.error : "invalid_address"));
         inputRef.current?.focus();
@@ -254,7 +254,7 @@ function FaucetForm() {
       // Token-2022 error 0x1 is "insufficient funds": the faucet wallet itself is running low.
       const empty = error instanceof Error && /custom program error: 0x1\b|insufficient (funds|lamports)|no record of a prior credit/i.test(error.message);
       setError(empty
-        ? text("Faucet에 남은 DUSD가 부족해요. 운영자가 채운 뒤 다시 시도해 주세요.", "The faucet is running low on DUSD. Try again after the operator refills it.")
+        ? text("Faucet에 남은 USDC가 부족해요. 운영자가 채운 뒤 다시 시도해 주세요.", "The faucet is running low on USDC. Try again after the operator refills it.")
         : text("지금은 Devnet 토큰을 보낼 수 없어요. 잠시 후 다시 시도해 주세요.", "Devnet tokens are unavailable right now. Try again later."));
     } finally {
       setBusy(false);
@@ -279,9 +279,9 @@ function FaucetForm() {
     }} />}
     {error && <p role="alert" className="text-sm text-foreground">{error}</p>}
     {receipt && <div role="status" className="grid gap-1.5 border border-border bg-muted p-3 text-sm">
-      <span>{text(`${receipt.amount} DUSD 전송을 제출했어요.`, `Submitted a transfer of ${receipt.amount} DUSD.`)}</span>
+      <span>{text(`${receipt.amount} USDC와 0.002 Devnet SOL 전송을 제출했어요.`, `Submitted ${receipt.amount} USDC and 0.002 Devnet SOL.`)}</span>
       <a href={explorerTxUrl(receipt.signature)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-primary underline underline-offset-2">{text("Devnet에서 거래 확인", "View on Devnet Explorer")}<ExternalLink className="size-3.5" aria-hidden="true" /></a>
     </div>}
-    <Button type="submit" disabled={busy || reading}>{busy ? text("전송 중…", "Submitting…") : text("DUSD 받기", "Get DUSD")}</Button>
+    <Button type="submit" disabled={busy || reading}>{busy ? text("전송 중…", "Submitting…") : text("1,000 USDC + SOL 받기", "Get 1,000 USDC + SOL")}</Button>
   </form>;
 }

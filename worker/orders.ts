@@ -11,7 +11,7 @@ const HOLD_MS = 20 * 60_000;
 const SPONSOR_CLAIM_LEASE_MS = 30_000;
 const SPONSORED_DAILY_LIMIT = 100;
 const ORDER_DAILY_LIMIT = 1000;
-const PAYMENT_MESSAGE = "Pay Dandi Trip with Devnet DUSD. Network fees are sponsored.";
+const PAYMENT_MESSAGE = "Pay Dandi Trip with Devnet USDC. Network fees are sponsored.";
 const ICON = "https://danditrip.moaseoul.com/brand/dandi-trip-wordmark.webp";
 const BLOCKHASH_LIFETIME = 150;
 
@@ -46,7 +46,7 @@ function dateNumber(value: unknown) {
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value ? time : NaN;
 }
 
-// Prices the stay and any add-ons in KRW, then converts both to DUSD at the demo rate.
+// Prices the stay and any add-ons in KRW, then converts both to USDC at the demo rate.
 function orderQuote(body: Record<string, unknown>) {
   const { listingId, checkIn, checkOut, guests } = body;
   const listing = listings.find((item) => item.id === listingId);

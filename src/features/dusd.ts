@@ -1,8 +1,8 @@
-// DUSD (Dandi Test USD) is a Token-2022 token with six decimals: 1 DUSD = 1,000,000 base units.
+// Internal DUSD variable names refer to the Token-2022 mint branded as USDC on Devnet.
 export const DUSD_DECIMALS = 6;
 export const DUSD_UNITS = 10 ** DUSD_DECIMALS;
 
-// Prices are set in KRW. The demo converts them at a fixed rate: 1 DUSD = 1,500 KRW.
+// Prices are set in KRW. The demo converts them at a fixed rate: 1 USDC = 1,500 KRW.
 export const KRW_PER_DUSD = 1_500;
 
 export function toUnits(amount: number) {
