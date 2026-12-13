@@ -104,12 +104,12 @@ export function PaymentMethods({ method, onChange, choice }: { method: PayMethod
 
   return (
     <div role="radiogroup" aria-labelledby="method-title" className="grid gap-3">
+      <MethodOption selected={method === "qr"} onSelect={() => onChange("qr")} icon={<Smartphone className="size-5" aria-hidden="true" />}
+        title="Solana Pay QR" detail={text("휴대폰 지갑으로 QR을 찍고 승인 · 가스비 없이 결제", "Scan with your phone wallet and approve · no gas fee")} />
       <MethodOption selected={method === "wallet"} onSelect={() => onChange("wallet")} icon={<Wallet className="size-5" aria-hidden="true" />}
-        title={text("브라우저 지갑", "Browser wallet")} detail={text("Phantom 등 Solana 지갑 · 가스비 없이 결제", "Phantom or another Solana wallet · no gas fee")}>
+        title={text("PC 지갑 확장", "Desktop wallet extension")} detail={text("휴대폰이 없을 때 · Phantom 등 브라우저 확장으로 같은 Solana Pay 결제", "No phone handy · the same Solana Pay payment from a browser extension")}>
         <WalletChooser choice={choice} disabled={false} />
       </MethodOption>
-      <MethodOption selected={method === "qr"} onSelect={() => onChange("qr")} icon={<Smartphone className="size-5" aria-hidden="true" />}
-        title="Solana Pay QR" detail={text("휴대폰 지갑으로 QR을 스캔해 결제", "Scan the QR with your phone wallet")} />
     </div>
   );
 }

@@ -18,7 +18,7 @@ import { PaymentMethods, type PayMethod, useWalletChoice } from "./wallet-choice
 function ResumePayment({ order, onUpdate, onBack }: { order: Reservation; onUpdate: (order: Reservation) => void; onBack: () => void }) {
   const { text } = useLanguage();
   const choice = useWalletChoice();
-  const [method, setMethod] = useState<PayMethod>("wallet");
+  const [method, setMethod] = useState<PayMethod>("qr");
   const [started, setStarted] = useState(() => order.status !== "pending" || Boolean(
     order.paymentObserved || getSavedSignature(order.id) || isPaymentUncertain(order.id),
   ));
