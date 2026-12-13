@@ -6,7 +6,7 @@ import { ArrowLeft, Check, LoaderCircle, Lock, Send, Sparkles } from "lucide-rea
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { amount, won } from "@/features/checkout/format";
- import { krwToDusd, KRW_PER_DUSD } from "@/features/dusd";
+import { krwToDusd, KRW_PER_DUSD } from "@/features/dusd";
 import { useLanguage } from "@/features/language";
 
 type Service = {
@@ -62,9 +62,9 @@ export function Concierge() {
   const [service, setService] = useState<Service>();
   const [request, setRequest] = useState("");
   const [step, setStep] = useState<Step>("select");
-   const total = service?.lines.reduce((sum, line) => sum + line.krw, 0) ?? 0;
+  const total = service?.lines.reduce((sum, line) => sum + line.krw, 0) ?? 0;
 
-   useEffect(() => {
+  useEffect(() => {
     if (step !== "quoting") return;
     const timer = window.setTimeout(() => setStep("quote"), 1_400);
     return () => window.clearTimeout(timer);
