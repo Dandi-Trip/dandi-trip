@@ -26,6 +26,18 @@ export async function recentDevnetBlockhash(): Promise<{ blockhash?: string; las
   return {};
 }
 
+// Whether a transaction reached Devnet: "missing" means it never landed and can safely be replaced.
+export async function devnetSignatureStatus(signature: string): Promise<"landed" | "missing" | "unknown"> {
+  try {
+    const reply = await devnetCall("getSignatureStatuses", [[signature], { searchTransactionHistory: true }]);
+    const value = (reply?.result as { value?: unknown[] } | undefined)?.value;
+    if (!Array.isArray(value)) return "unknown";
+    return value[0] === null ? "missing" : "landed";
+  } catch {
+    return "unknown";
+  }
+}
+
 export async function sendSignedDevnetTransaction(base64: string) {
   const reply = await devnetCall("sendTransaction", [base64, { encoding: "base64", preflightCommitment: "confirmed", maxRetries: 3 }], 15_000);
   if (typeof reply?.result === "string") return reply.result;
