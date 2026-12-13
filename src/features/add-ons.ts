@@ -66,6 +66,10 @@ export function parseAddOns(value: unknown): AddOnSelection | "invalid" | undefi
   return ids.length === 0 ? undefined : { ids, ...(airportTimes ? { airportTimes } : {}) };
 }
 
+export function addOnKey(selection?: AddOnSelection) {
+  return selection ? JSON.stringify([selection.ids, selection.airportTimes ?? null]) : "";
+}
+
 export type SettlementRow = { payee: Payee; gross: number; fee: number; net: number };
 
 // Groups one booking's KRW amounts by payee and applies each payee's commission.
