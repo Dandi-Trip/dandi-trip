@@ -9,6 +9,9 @@ routes = [
   { pattern = "danditrip.moaseoul.com", custom_domain = true }
 ]
 
+[vars]
+DANDI_ESCROW_PROGRAM_ID = "21FFMgFPcrmxZ7QZ1kcUtxZ79WeiXAH7nF2zUtjJpR4S"
+
 [assets]
 directory = "./out"
 binding = "ASSETS"

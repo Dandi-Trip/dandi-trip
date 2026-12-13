@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { LanguageProvider } from "@/features/language";
 import { SiteFooter } from "@/features/site-footer";
 import { SiteHeader } from "@/features/site-header";
+import { EscrowHost } from "@/features/escrow-host";
 import { DevnetWalletProvider } from "@/features/wallet-session";
 import "./globals.css";
 
@@ -11,5 +12,5 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="ko"><body><LanguageProvider><DevnetWalletProvider><SiteHeader />{children}<SiteFooter /></DevnetWalletProvider></LanguageProvider></body></html>;
+  return <html lang="ko"><body><LanguageProvider><DevnetWalletProvider><SiteHeader />{children}<SiteFooter /><EscrowHost /></DevnetWalletProvider></LanguageProvider></body></html>;
 }

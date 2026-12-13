@@ -2,6 +2,7 @@ import { PublicKey } from "@solana/web3.js";
 import { CheckoutError, ReservationError } from "./checkout-errors";
 import type { StaySelection } from "./checkout-service";
 import { recentDevnetBlockhash } from "./solana";
+import { deriveEscrowAddress } from "../lib/escrow-instructions";
 
 export type SponsoredOrder = {
   id: string;
@@ -12,7 +13,11 @@ export type SponsoredOrder = {
   payUrl: string;
   createdAt: string;
   expiresAt: string;
+  mode?: "direct" | "escrow";
+  escrow?: { program: string; address: string };
 };
+
+export type DevnetCheckoutConfig = { mint: string; recipient: string; feePayer: string; escrowProgram?: string };
 
 export const DUSD_MAX_NIGHTS = 30;
 const endpoint = "/api/devnet";
@@ -71,7 +76,19 @@ export function parseSponsoredOrder(value: unknown): SponsoredOrder | undefined 
     !validInstant(createdAt) || !validInstant(expiresAt) || expiresAt <= createdAt || typeof payUrl !== "string") return;
   const sameOriginPayUrl = localPayUrl(payUrl, id);
   if (!sameOriginPayUrl) return;
-  return { id, mint, recipient, feePayer, amount, payUrl: sameOriginPayUrl, createdAt, expiresAt };
+  let mode: SponsoredOrder["mode"];
+  let escrow: SponsoredOrder["escrow"];
+  if (value.mode !== undefined) {
+    if (value.mode !== "direct" && value.mode !== "escrow") return;
+    mode = value.mode;
+  }
+  if (value.escrow !== undefined) {
+    if (!isRecord(value.escrow) || !isPublicKey(value.escrow.program) || !isPublicKey(value.escrow.address)) return;
+    escrow = { program: value.escrow.program, address: value.escrow.address };
+  }
+  if (mode === undefined && escrow) mode = "escrow";
+  if ((mode === "escrow") !== Boolean(escrow)) return;
+  return { id, mint, recipient, feePayer, amount, payUrl: sameOriginPayUrl, createdAt, expiresAt, mode, escrow };
 }
 
 export function newOrderReference() {
@@ -108,14 +125,35 @@ async function request(path: string, body?: object) {
   return value;
 }
 
-export async function createSponsoredOrder(selection: StaySelection, reference: string, amount: number) {
+export async function getDevnetCheckoutConfig(): Promise<DevnetCheckoutConfig> {
   const config = await request("/config");
   if (!isRecord(config) || !isPublicKey(config.mint) ||
     !isPublicKey(config.recipient) || !isPublicKey(config.feePayer)) throw unavailablePaymentService();
 
-  const order = parseSponsoredOrder(await request("/orders", { ...selection, reference, ...(await recentDevnetBlockhash()) }));
+  if (config.escrowProgram !== undefined && !isPublicKey(config.escrowProgram)) throw unavailablePaymentService();
+  return {
+    mint: config.mint,
+    recipient: config.recipient,
+    feePayer: config.feePayer,
+    escrowProgram: typeof config.escrowProgram === "string" ? config.escrowProgram : undefined,
+  };
+}
+
+export async function createSponsoredOrder(selection: StaySelection, reference: string, amount: number, mode: "direct" | "escrow" = "direct", hostCapabilityHash?: string) {
+  const config = await getDevnetCheckoutConfig();
+  if (mode === "escrow" && (!config.escrowProgram || !hostCapabilityHash || !/^[a-f\d]{64}$/.test(hostCapabilityHash))) {
+    throw unavailablePaymentService();
+  }
+
+  const order = parseSponsoredOrder(await request("/orders", {
+    ...selection, reference, ...(await recentDevnetBlockhash()),
+    ...(mode === "escrow" ? { mode, hostCapabilityHash } : {}),
+  }));
   if (!order || order.mint !== config.mint || order.recipient !== config.recipient ||
-    order.feePayer !== config.feePayer || order.amount !== amount || Date.parse(order.expiresAt) <= Date.now()) {
+    order.feePayer !== config.feePayer || order.amount !== amount || Date.parse(order.expiresAt) <= Date.now() ||
+    (mode === "escrow" && (order.mode !== "escrow" || order.escrow?.program !== config.escrowProgram)) ||
+    (mode === "escrow" && (!config.escrowProgram || order.escrow?.address !== deriveEscrowAddress(new PublicKey(config.escrowProgram), new PublicKey(config.feePayer), new PublicKey(reference)).toBase58())) ||
+    (mode === "direct" && order.mode === "escrow")) {
     throw new CheckoutError("Devnet 결제 주문의 정보를 확인할 수 없어요.", "We couldn't verify the Devnet payment order.");
   }
   return order;

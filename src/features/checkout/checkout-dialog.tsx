@@ -1,12 +1,12 @@
 "use client";
 
 // Full-screen confirm-and-pay dialog: review, pick a payment method, then follow PaymentProgress.
-import { ArrowLeft, CircleAlert, Clock3, Lock, ReceiptText, ShieldCheck } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { ArrowLeft, CircleAlert, Clock3, Lock, ReceiptText, ShieldCheck, Wallet } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { CheckoutError, createReservation, type Reservation } from "@/features/checkout-service";
-import { DUSD_MAX_NIGHTS } from "@/features/devnet-checkout";
+import { DUSD_MAX_NIGHTS, getDevnetCheckoutConfig } from "@/features/devnet-checkout";
 import { stayTotal } from "@/features/dusd";
 import { useLanguage } from "@/features/language";
 import { type Listing, translateListing } from "@/features/listings";
@@ -14,7 +14,7 @@ import { amount, dateRange, errorText, guestCount, nextDay, nightsBetween, night
 import { PaymentProgress, ProgressSteps } from "./payment-progress";
 import { SummaryCard } from "./price";
 import { ReceiptView } from "./receipt";
-import { PaymentMethods, type PayMethod, useWalletChoice } from "./wallet-choice";
+import { MethodOption, PaymentMethods, type PayMethod, useWalletChoice } from "./wallet-choice";
 
 type CheckoutProps = {
   listing: Listing;
@@ -35,11 +35,21 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
   const total = stayTotal(listing.price, nights);
   const choice = useWalletChoice();
   const [method, setMethod] = useState<PayMethod>("wallet");
+  const [paymentMode, setPaymentMode] = useState<"direct" | "escrow">("direct");
+  const [escrowAvailable, setEscrowAvailable] = useState(false);
   const [phase, setPhase] = useState<"review" | "creating" | "progress">("review");
   const [error, setError] = useState<unknown>();
   const [order, setOrder] = useState<Reservation>();
   const sending = useRef(false);
   const ready = nights > 0 && nights <= DUSD_MAX_NIGHTS && (method === "qr" || Boolean(choice.activeWallet && choice.account));
+
+  useEffect(() => {
+    let active = true;
+    void getDevnetCheckoutConfig().then(({ escrowProgram }) => {
+      if (active) setEscrowAvailable(Boolean(escrowProgram));
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const updateOrder = useCallback((next: Reservation) => {
     setOrder((current) => current?.status === "pending" ? { ...next, paymentObserved: current.paymentObserved || next.paymentObserved } : current);
@@ -55,7 +65,7 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
     setError(undefined);
     setPhase("creating");
     try {
-      const reservation = order?.status === "pending" ? order : await createReservation({ listingId: listing.id, checkIn: arrival, checkOut: departure, guests: party }, language);
+      const reservation = order?.status === "pending" ? order : await createReservation({ listingId: listing.id, checkIn: arrival, checkOut: departure, guests: party }, language, paymentMode);
       setOrder(reservation);
       setPhase("progress");
     } catch (cause) {
@@ -102,6 +112,20 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
                       <Button variant="ghost" size="sm" className="underline underline-offset-4" onClick={onClose}>{text("수정", "Edit")}</Button>
                     </div>
                   </section>
+
+                  {escrowAvailable ? (
+                    <section className="grid gap-3" aria-labelledby="settlement-title">
+                      <h2 id="settlement-title" className="text-xl font-bold">{text("결제 정산 방식", "Payment settlement")}</h2>
+                      <div role="radiogroup" aria-labelledby="settlement-title" className="grid gap-3">
+                        <MethodOption selected={paymentMode === "direct"} onSelect={() => setPaymentMode("direct")} disabled={Boolean(order)}
+                          icon={<Wallet className="size-5" aria-hidden="true" />} title={text("즉시 결제", "Pay directly")}
+                          detail={text("DUSD를 숙소 수령 지갑으로 바로 보내요.", "Send DUSD directly to the stay’s receiving wallet.")} />
+                        <MethodOption selected={paymentMode === "escrow"} onSelect={() => setPaymentMode("escrow")} disabled={Boolean(order)}
+                          icon={<Lock className="size-5" aria-hidden="true" />} title={text("단디 커버 에스크로", "Dandi Cover escrow")}
+                          detail={text("체크인을 확인할 때까지 결제금을 예약 금고에 보관해요.", "Hold your payment in the booking vault until check-in is confirmed.")} />
+                      </div>
+                    </section>
+                  ) : null}
 
                   <section className="grid gap-3" aria-labelledby="method-title">
                     <h2 id="method-title" className="text-xl font-bold">{text("결제 수단", "Pay with")}</h2>

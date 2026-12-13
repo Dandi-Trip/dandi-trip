@@ -4,7 +4,7 @@
   "description": "Busan lodging demo with Solana Devnet DUSD checkout",
   "main": "index.js",
   "scripts": {
-    "test": "tsx --test tests/*.test.ts",
+    "test": "tsx --test 'tests/**/*.test.ts'",
     "dev": "next dev",
     "build": "next build"
   },

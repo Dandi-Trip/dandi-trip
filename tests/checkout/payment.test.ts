@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { matchesPayment } from "../src/features/payment-proof";
+import { matchesPayment } from "../../src/features/payment-proof";
 
 const order = { mint: "DUSD", destination: "receiver-ata", reference: "booking-reference", units: 1800000, starts: 1000, expires: 2000 };
 const proof = {

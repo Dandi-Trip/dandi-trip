@@ -5,6 +5,7 @@ out/
 .env*
 .dev.vars*
 .wrangler/
+/programs/*/target/
 *.tsbuildinfo
 next-env.d.ts
 .DS_Store

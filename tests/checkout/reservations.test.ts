@@ -2,8 +2,8 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import bs58 from "bs58";
-import { createReservation, getBookingIds, getLocallyUnavailable, getReservation, getSavedSignature, prepareWalletPayment, saveSignature } from "../src/features/checkout-service";
-import { listings } from "../src/features/listings";
+import { createReservation, getBookingIds, getLocallyUnavailable, getReservation, getSavedSignature, prepareWalletPayment, saveSignature } from "../../src/features/checkout-service";
+import { listings } from "../../src/features/listings";
 
 function browserStorage() {
   const entries = new Map<string, string>();
