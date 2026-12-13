@@ -5,12 +5,12 @@ import { ArrowLeft, CircleAlert, Clock3, Lock, ReceiptText, ShieldCheck } from "
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { CheckoutError, createReservation, type Reservation } from "@/features/checkout-service";
+import { createReservation, type Reservation } from "@/features/checkout-service";
 import { DUSD_MAX_NIGHTS, getDevnetCheckoutConfig } from "@/features/devnet-checkout";
 import { checkoutUnits, DUSD_UNITS } from "@/features/dusd";
 import { useLanguage } from "@/features/language";
 import { type Listing, translateListing } from "@/features/listings";
- import { amount, dateRange, errorText, guestCount, nextDay, nightsBetween, nightsLabel, seoulDate, won } from "./format";
+import { amount, dateRange, errorText, guestCount, nextDay, nightsBetween, nightsLabel, seoulDate, won } from "./format";
 import { PaymentProgress, ProgressSteps } from "./payment-progress";
 import { SummaryCard } from "./price";
 import { ReceiptView } from "./receipt";
@@ -55,7 +55,7 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
 
   async function confirmAndPay() {
     if (sending.current) return;
-     sending.current = true;
+    sending.current = true;
     setError(undefined);
     setPhase("creating");
     try {
