@@ -18,31 +18,35 @@ const faucetParameter = "faucet";
 
 function FaucetClaimQr() {
   const { text } = useLanguage();
-  const [link, setLink] = useState<string>();
+  const [claimLinks, setClaimLinks] = useState<{ browser: string; wallet?: string }>();
   const [image, setImage] = useState<string>();
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    const url = new URL("/", window.location.origin);
-    url.searchParams.set(faucetParameter, "1");
-    const link = url.toString();
+    const browser = new URL("/", window.location.origin);
+    browser.searchParams.set(faucetParameter, "1");
+    const wallet = browser.protocol === "https:"
+      ? `solana:${new URL("/api/devnet/faucet/pay", browser.origin)}`
+      : undefined;
     let active = true;
-    setLink(link);
-    void import("qrcode").then(({ default: qr }) => qr.toDataURL(link, { width: 256, margin: 4 })).then(
+    setClaimLinks({ browser: browser.href, wallet });
+    void import("qrcode").then(({ default: qr }) => qr.toDataURL(wallet ?? browser.href, { width: 256, margin: 4 })).then(
       (url) => { if (active) setImage(url); },
       () => { if (active) setFailed(true); },
     );
     return () => { active = false; };
   }, []);
 
-  const localLink = link && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(link).hostname);
   return <section className="grid justify-items-center gap-2 border border-border bg-muted p-4 text-center" id="faucet-claim-qr">
-    <p className="text-sm text-muted-foreground">{localLink
-      ? text("다른 기기에서 스캔하려면 휴대폰에서 접속 가능한 사이트 주소로 열어 주세요.", "For scanning from another device, open this page on a site your phone can reach.")
-      : text("휴대폰 카메라로 찍고 받을 지갑을 선택해 주세요.", "Scan with your phone camera, then choose the wallet that should receive the tokens.")}</p>
-    {image ? <Image src={image} alt={text("DUSD 받기 링크 QR", "QR code for the DUSD claim page")} width={144} height={144} unoptimized />
+    {claimLinks && <p className="text-sm text-muted-foreground">{claimLinks.wallet
+      ? text("Phantom을 Devnet으로 바꾸고 QR을 스캔한 뒤 받기를 승인해 주세요.", "Switch Phantom to Devnet, scan the QR code, then approve the claim.")
+      : text("지갑 앱에서 QR을 스캔하려면 휴대폰이 접속할 수 있는 HTTPS 사이트에서 열어 주세요.", "For wallet scans, open this on an HTTPS site your phone can reach.")}</p>}
+    {image ? <Image src={image} alt={claimLinks?.wallet ? text("Solana Pay로 DUSD 받기 QR", "Solana Pay QR to claim DUSD") : text("DUSD 받기 링크 QR", "QR for the DUSD claim page")} width={144} height={144} unoptimized />
       : <p role="status" className="text-sm">{failed ? text("아래 링크로 받을 수 있어요.", "You can use the link below.") : text("QR 준비 중…", "Preparing QR…")}</p>}
-    {link && <Button asChild variant="outline" size="sm"><a href={link}>{text("받기 링크 열기", "Open claim link")}</a></Button>}
+    <div className="flex flex-wrap justify-center gap-2">
+      {claimLinks?.wallet && <Button asChild variant="outline" size="sm"><a href={claimLinks.wallet}>{text("지갑에서 열기", "Open in wallet")}</a></Button>}
+      {claimLinks && <Button asChild variant="outline" size="sm"><a href={claimLinks.browser}>{text("브라우저에서 받기", "Claim in browser")}</a></Button>}
+    </div>
   </section>;
 }
 
@@ -239,6 +243,10 @@ function FaucetForm() {
           ({ response, result } = await request({ retry: result.signature }));
           if (response.ok && typeof result?.transaction === "string") await sendSignedDevnetTransaction(result.transaction);
         }
+      }
+      if (result?.error === "faucet_wallet_approval_required") {
+        setError(text("Phantom에서 진행 중인 받기 요청을 먼저 승인해 주세요.", "Approve the pending claim in Phantom first."));
+        return;
       }
       if (response.status === 429) {
         setError(text("Faucet 요청 한도에 도달했어요. 나중에 다시 시도해 주세요.", "The faucet request limit was reached. Try again later."));

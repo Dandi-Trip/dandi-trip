@@ -64,6 +64,10 @@ spl-token --url "$dandi_rpc" --program-id "$dandi_token_program" --fee-payer "$D
 
 Keep the mint authority offline. The sponsor dispenses pre-minted DUSD from its Token-2022 associated token account. The sponsor also pays for checkout transaction fees and any missing merchant token account. Use a distinct recipient wallet for booking proceeds and monitor the sponsor's Devnet SOL and DUSD balances.
 
+## Test the Faucet Solana Pay QR
+
+Open the Faucet on an HTTPS preview that the phone can reach. Switch Phantom to Solana Devnet, scan the claim QR in the wallet, and approve the request. The Worker must reach a Devnet RPC to check the wallet balance and prepare the sponsored transaction. The sponsor pays the network fee and token-account rent. A zero-SOL wallet also receives the rent-exempt minimum for a zero-data system account. Browser and QR claims share the same daily limits.
+
 ## Configure the Worker
 
 | Worker setting | Value |

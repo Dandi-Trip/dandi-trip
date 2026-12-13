@@ -9,7 +9,9 @@ import {
   Connection,
   Keypair,
   PublicKey,
+  SystemProgram,
   Transaction,
+  TransactionInstruction,
 } from "@solana/web3.js";
 import bs58 from "bs58";
 import { DUSD_DECIMALS as DECIMALS, toUnits } from "../src/features/dusd";
@@ -137,10 +139,31 @@ function tokenTransfer(settings: DevnetSettings, recent: Blockhash, owner: Publi
   return new Transaction({ feePayer: settings.signer.publicKey, ...recent }).add(...transferInstructions(settings, owner, recipient, amount, reference));
 }
 
-export function buildFaucetTransfer(settings: DevnetSettings, recent: Blockhash, recipient: PublicKey, amount: number) {
+const MEMO_PROGRAM_ID = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
+
+export function buildFaucetTransfer(settings: DevnetSettings, recent: Blockhash, recipient: PublicKey, amount: number,
+  approval?: { lamports: number }) {
   const transaction = tokenTransfer(settings, recent, settings.signer.publicKey, recipient, amount);
-  transaction.sign(settings.signer);
-  return { raw: transaction.serialize(), signature: bs58.encode(transaction.signature!) };
+  if (approval) {
+    if (approval.lamports > 0) {
+      transaction.add(SystemProgram.transfer({
+        fromPubkey: settings.signer.publicKey, toPubkey: recipient, lamports: approval.lamports,
+      }));
+    }
+    // A signed Memo makes the wallet's approval part of the transaction without debiting the recipient.
+    transaction.add(new TransactionInstruction({
+      programId: MEMO_PROGRAM_ID,
+      keys: [{ pubkey: recipient, isSigner: true, isWritable: false }],
+      data: Buffer.from("Dandi Trip Devnet faucet"),
+    }));
+  }
+  const requireAllSignatures = !approval;
+  const prepared = approval ? Transaction.from(transaction.serialize({ requireAllSignatures, verifySignatures: false })) : transaction;
+  prepared.partialSign(settings.signer);
+  return {
+    raw: prepared.serialize({ requireAllSignatures }),
+    signature: bs58.encode(prepared.signature!),
+  };
 }
 
 type PaymentQuote = { reference: string; amount: number; addOns?: { amount: number } };
