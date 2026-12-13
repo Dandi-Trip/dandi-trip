@@ -99,6 +99,19 @@ function parseBlockhash(value: Record<string, unknown> | undefined): Blockhash |
 }
 
 export async function connectDevnet(env: Env) {
+  // Log only the configured provider, never the URL or its API key.
+  let configuredProvider = "not_configured";
+  if (env.DANDI_DEVNET_RPC_URL) {
+    try {
+      const configuredUrl = new URL(env.DANDI_DEVNET_RPC_URL);
+      configuredProvider = configuredUrl.hostname === "devnet.helius-rpc.com"
+        ? (configuredUrl.searchParams.has("api-key") ? "helius_devnet_key_present" : "helius_devnet_key_missing")
+        : "other_provider";
+    } catch {
+      configuredProvider = "invalid_url";
+    }
+  }
+  console.warn("Devnet RPC configuration", { provider: configuredProvider });
   // Reject malformed overrides; fallbacks are only for valid but unreachable endpoints.
   if (env.DANDI_DEVNET_RPC_URL) new URL(env.DANDI_DEVNET_RPC_URL);
   // Validate every fallback against the Devnet genesis hash before using it.
@@ -127,6 +140,7 @@ export async function connectDevnet(env: Env) {
       throw error;
     }
     if (genesis !== "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG") throw new Error("unexpected_cluster");
+    console.warn("Devnet RPC verified", { provider: url.hostname === "devnet.helius-rpc.com" ? "helius_devnet" : "other_provider" });
     return connection;
   });
   try {
