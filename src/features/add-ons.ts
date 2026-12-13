@@ -19,10 +19,9 @@ export const PAYEES: Record<Payee, { ko: string; en: string; rate: number }> = {
   laundry: { ko: "세탁 업체", en: "Laundry partner", rate: 0.15 },
 };
 
-export type PickupDetails = { flight: string; arrival: string; party: number; bags: number };
-export type AddOnSelection = { ids: AddOnId[]; pickup?: PickupDetails };
+export type AirportTransferTimes = { pickupTime?: string; sendingTime?: string };
+export type AddOnSelection = { ids: AddOnId[]; airportTimes?: AirportTransferTimes };
 
-const FLIGHT = /^[A-Z0-9]{3,8}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -37,30 +36,34 @@ export function addOnKrw(ids: readonly AddOnId[] = []) {
   return ids.reduce((sum, id) => sum + getAddOn(id).krw, 0);
 }
 
-export function normalizeFlight(value: string) {
-  return value.replace(/\s+/g, "").toUpperCase();
-}
-
-// Returns undefined when nothing was selected and "invalid" when the selection can't be used.
-export function parseAddOns(value: unknown, maxParty: number): AddOnSelection | "invalid" | undefined {
+// Returns undefined when nothing was selected and "invalid" when a selected airport transfer has no time.
+export function parseAddOns(value: unknown): AddOnSelection | "invalid" | undefined {
   if (value === undefined || value === null) return undefined;
   if (!isRecord(value) || !Array.isArray(value.ids)) return "invalid";
   const picked = value.ids;
   if (picked.some((id) => typeof id !== "string" || !ADD_ONS.some((item) => item.id === id)) || new Set(picked).size !== picked.length) return "invalid";
   const ids = ADD_ONS.map(({ id }) => id).filter((id) => picked.includes(id));
-  if (ids.length === 0) return value.pickup === undefined ? undefined : "invalid";
-  if (!ids.includes("pickup")) return value.pickup === undefined ? { ids } : "invalid";
-  const pickup = value.pickup;
-  if (!isRecord(pickup) || typeof pickup.flight !== "string" || typeof pickup.arrival !== "string") return "invalid";
-  const flight = normalizeFlight(pickup.flight);
-  const { arrival, party, bags } = pickup;
-  if (!FLIGHT.test(flight) || !TIME.test(arrival) || typeof party !== "number" || !Number.isInteger(party) || party < 1 || party > maxParty ||
-    typeof bags !== "number" || !Number.isInteger(bags) || bags < 0 || bags > 20) return "invalid";
-  return { ids, pickup: { flight, arrival, party, bags } };
-}
-
-export function addOnKey(selection?: AddOnSelection) {
-  return selection ? JSON.stringify([selection.ids, selection.pickup ?? null]) : "";
+  if (value.pickup !== undefined && !ids.includes("pickup")) return "invalid";
+  const hasPickup = ids.includes("pickup");
+  const hasSending = ids.includes("sending");
+  const raw = value.airportTimes;
+  let airportTimes: AirportTransferTimes | undefined;
+  if (raw !== undefined) {
+    if (!isRecord(raw)) return "invalid";
+    const { pickupTime, sendingTime } = raw;
+    if ((pickupTime !== undefined && (typeof pickupTime !== "string" || !TIME.test(pickupTime))) ||
+      (sendingTime !== undefined && (typeof sendingTime !== "string" || !TIME.test(sendingTime)))) return "invalid";
+    if (hasPickup !== (typeof pickupTime === "string") || hasSending !== (typeof sendingTime === "string")) return "invalid";
+    airportTimes = { ...(pickupTime ? { pickupTime } : {}), ...(sendingTime ? { sendingTime } : {}) };
+  } else if (value.pickup !== undefined && hasPickup) {
+    // Read old local demo bookings while saving only the new time-only format.
+    if (!isRecord(value.pickup) || typeof value.pickup.arrival !== "string" || !TIME.test(value.pickup.arrival)) return "invalid";
+    airportTimes = { pickupTime: value.pickup.arrival };
+  } else if (hasPickup || hasSending) {
+    return "invalid";
+  }
+  if (!hasPickup && !hasSending && airportTimes) return "invalid";
+  return ids.length === 0 ? undefined : { ids, ...(airportTimes ? { airportTimes } : {}) };
 }
 
 export type SettlementRow = { payee: Payee; gross: number; fee: number; net: number };
