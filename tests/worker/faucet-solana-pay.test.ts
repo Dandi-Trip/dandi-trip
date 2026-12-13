@@ -89,8 +89,10 @@ test("a confirmed QR claim cannot be replayed, while another claim ID can be use
   const direct = await worker.fetch(new Request(origin + "/api/devnet/faucet", {
     method: "POST", body: JSON.stringify({ address: wallet.publicKey.toBase58(), claimId: firstId }),
   }));
-  assert.equal(direct.status, 404);
-  assert.deepEqual(await direct.json(), { error: "not_found" });
+  assert.equal(direct.status, 200);
+  const receipt = await direct.json() as { amount: number; signature: string };
+  assert.equal(receipt.amount, 1000);
+  assert.equal(typeof receipt.signature, "string");
   assert.equal((await post(secondId)).status, 200);
 });
 

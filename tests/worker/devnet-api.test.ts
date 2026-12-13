@@ -111,7 +111,7 @@ test("order endpoint rejects unknown stays and invalid guest counts", async () =
   }
 });
 
-test("faucet direct-address endpoint is disabled; claims use Solana Pay", async () => {
+test("faucet direct-address endpoint validates input when configured", async () => {
   const worker = new DevnetState({ storage: new MemoryStorage() }, {
     ASSETS: { fetch: async () => new Response("static") },
     DEVNET_STATE: {} as never,
@@ -122,11 +122,11 @@ test("faucet direct-address endpoint is disabled; claims use Solana Pay", async 
   assert.equal(unconfigured.status, 503);
 
   const { worker: configuredWorker } = createWorker();
-  const disabled = await configuredWorker.fetch(new Request("https://danditrip.example/api/devnet/faucet", {
+  const invalid = await configuredWorker.fetch(new Request("https://danditrip.example/api/devnet/faucet", {
     method: "POST", body: JSON.stringify({ address: "not-a-wallet" }),
   }));
-  assert.equal(disabled.status, 404);
-  assert.deepEqual(await disabled.json(), { error: "not_found" });
+  assert.equal(invalid.status, 400);
+  assert.deepEqual(await invalid.json(), { error: "invalid_address" });
 });
 
 test("the Solana Pay endpoint returns the same partially signed USDC payment on retry", async () => {
