@@ -59,7 +59,7 @@ export function ReceiptView({ order, celebrate, onDone }: { order: Reservation; 
           const addOn = getAddOn(id);
           return <StatusRow key={id} label={`${addOn.icon} ${text(addOn.ko, addOn.en)}`} status={text("예약 접수", "Request received")} />;
         })}
-        <StatusRow label={text("결제 상태", "Payment")} status={text("온체인 결제 완료", "Paid on-chain")} />
+        <StatusRow label={text("결제 상태", "Payment")} status={text(order.sponsored.mode === "escrow" ? "에스크로 입금 확인 · 정산 대기" : "온체인 결제 완료", order.sponsored.mode === "escrow" ? "Escrow funded · awaiting settlement" : "Paid on-chain")} />
         {order.signature ? (
           <li className="px-4 py-3">
             <a className="inline-flex items-center gap-1 font-semibold text-primary underline underline-offset-4" href={explorerTxUrl(order.signature)} target="_blank" rel="noreferrer">
@@ -85,7 +85,7 @@ export function ReceiptView({ order, celebrate, onDone }: { order: Reservation; 
           <div className="grid gap-1 p-4"><span className="text-xs font-semibold text-muted-foreground">{text("체크아웃", "Check-out")}</span><span className="font-bold">{new Intl.DateTimeFormat(locales[language], { timeZone: "UTC", month: "short", day: "numeric", weekday: "short" }).format(new Date(order.checkOut))}</span></div>
         </div>
         <dl className="grid gap-2 border-t border-border p-4 text-sm">
-          <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("결제 금액", "Amount paid")}</dt><dd className="text-right font-bold tabular-nums">{won(bookingKrw(order))} <span className="font-normal text-muted-foreground">· {amount(order.total)}</span></dd></div>
+          <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text(order.sponsored.mode === "escrow" ? "에스크로 입금액" : "결제 금액", order.sponsored.mode === "escrow" ? "Escrow deposit" : "Amount paid")}</dt><dd className="text-right font-bold tabular-nums">{won(bookingKrw(order))} <span className="font-normal text-muted-foreground">· {amount(order.total)}</span></dd></div>
           {order.addOns?.airportTimes ? (
             <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("공항 이동 시간", "Airport transfer times")}</dt>
               <dd className="text-right">{[
@@ -107,7 +107,7 @@ export function ReceiptView({ order, celebrate, onDone }: { order: Reservation; 
         <Button variant="outline" onClick={onDone}><Check aria-hidden="true" /> {text("완료", "Done")}</Button>
       </div>
       <div className="grid gap-2 border border-primary/40 bg-secondary p-4 text-center">
-        <p className="text-sm font-semibold text-secondary-foreground">{text("여행 중 필요한 건 단디에게 맡기세요. 음식 주문, 쇼핑, 티케팅까지.", "Leave the rest to Dandi: food delivery, shopping, tickets and more.")}</p>
+        <p className="text-sm font-semibold text-secondary-foreground">{text("숙박비는 에스크로에 보관돼요. 공항 이동·음식 주문·티케팅은 예약 뒤 견적을 확인하고 별도로 요청할 수 있어요.", "Your stay payment is held in escrow. Request airport rides, food or tickets after booking with a separate quote.")}</p>
         <Button asChild size="lg" variant="highlight" className="h-14 text-base">
           <Link href="/concierge/"><Sparkles aria-hidden="true" /> {text("단디 해주세요", "Dandi, help me")}</Link>
         </Button>
