@@ -130,7 +130,7 @@ export function StayDetail({ listing, searchHref, initialPhoto, checkIn, checkOu
               <div><dt>{text("공간", "Space")}</dt><dd>{display.details}</dd></div>
               <div><dt>{text("편의시설", "Amenities")}</dt><dd>{display.amenities.join(" · ")}</dd></div>
               <div><dt>{text("1박 요금", "Nightly rate")}</dt><dd>{won(listing.krw)} <span className="text-muted-foreground">(≈ {amount(krwToDusd(listing.krw))})</span></dd></div>
-              <div><dt>{text("결제", "Payment")}</dt><dd>{text("Solana Devnet USDC · 브라우저 지갑 또는 Solana Pay QR", "Solana Devnet USDC · Browser wallet or Solana Pay QR")}</dd></div>
+              <div><dt>{text("결제", "Payment")}</dt><dd>{text("Solana Devnet USDC · Solana Pay QR", "Solana Devnet USDC · Solana Pay QR")}</dd></div>
             </dl>
           </section>
         </div>
