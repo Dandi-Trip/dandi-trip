@@ -99,27 +99,30 @@ function parseBlockhash(value: Record<string, unknown> | undefined): Blockhash |
 }
 
 export async function connectDevnet(env: Env) {
-  const endpoint = env.DANDI_DEVNET_RPC_URL ?? DEVNET_RPC;
-  let url: URL;
-  try {
-    url = new URL(endpoint);
-  } catch {
-    throw new Error("invalid_rpc_endpoint");
-  }
-  const localDebugEndpoint = env.DANDI_DEVNET_DEBUG === "true" && url.protocol === "http:" &&
-    url.hostname === "127.0.0.1" && url.port.length > 0;
-  if ((!localDebugEndpoint && url.protocol !== "https:") || url.username || url.password || !url.hostname) {
-    throw new Error("invalid_rpc_endpoint");
-  }
-  const connection = new Connection(url.toString(), {
-    commitment: "confirmed",
-    httpAgent: false,
-    disableRetryOnRateLimit: true,
-    fetch: (input, init) => globalThis.fetch(input, { ...init, signal: AbortSignal.timeout(8_000) }),
+  // Validate every fallback against the Devnet genesis hash before using it.
+  const endpoints = [...new Set([env.DANDI_DEVNET_RPC_URL, DEVNET_RPC, "https://api.devnet.solana.com"].filter((endpoint): endpoint is string => Boolean(endpoint)))];
+  const connections = endpoints.map(async (endpoint) => {
+    const url = new URL(endpoint);
+    const localDebugEndpoint = env.DANDI_DEVNET_DEBUG === "true" && url.protocol === "http:" &&
+      url.hostname === "127.0.0.1" && url.port.length > 0;
+    if ((!localDebugEndpoint && url.protocol !== "https:") || url.username || url.password || !url.hostname) {
+      throw new Error("invalid_rpc_endpoint");
+    }
+    const connection = new Connection(url.toString(), {
+      commitment: "confirmed",
+      httpAgent: false,
+      disableRetryOnRateLimit: true,
+      fetch: (input, init) => globalThis.fetch(input, { ...init, signal: AbortSignal.timeout(8_000) }),
+    });
+    const genesis = await connection.getGenesisHash();
+    if (genesis !== "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG") throw new Error("unexpected_cluster");
+    return connection;
   });
-  const genesis = await connection.getGenesisHash();
-  if (genesis !== "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG") throw new Error("unexpected_cluster");
-  return connection;
+  try {
+    return await Promise.any(connections);
+  } catch {
+    throw new Error("devnet_unavailable");
+  }
 }
 
 function transferInstructions(settings: DevnetSettings, owner: PublicKey, recipient: PublicKey, amount: number, reference?: PublicKey) {
