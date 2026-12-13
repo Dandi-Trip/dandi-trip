@@ -5,8 +5,7 @@
 import { ArrowLeft, Check, LoaderCircle, Lock, Send, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { amount, shortAddress, won } from "@/features/checkout/format";
-import { getDevnetCheckoutConfig } from "@/features/devnet-checkout";
+import { amount, won } from "@/features/checkout/format";
 import { krwToDusd, KRW_PER_DUSD } from "@/features/dusd";
 import { useLanguage } from "@/features/language";
 
@@ -63,14 +62,7 @@ export function Concierge() {
   const [service, setService] = useState<Service>();
   const [request, setRequest] = useState("");
   const [step, setStep] = useState<Step>("select");
-  const [wallet, setWallet] = useState<string>();
   const total = service?.lines.reduce((sum, line) => sum + line.krw, 0) ?? 0;
-
-  useEffect(() => {
-    let active = true;
-    void getDevnetCheckoutConfig().then(({ concierge }) => { if (active) setWallet(concierge); }).catch(() => {});
-    return () => { active = false; };
-  }, []);
 
   useEffect(() => {
     if (step !== "quoting") return;
@@ -95,7 +87,8 @@ export function Concierge() {
       <header className="grid gap-2">
         <span className="inline-flex w-fit items-center gap-1 bg-secondary px-2 py-1 text-xs font-semibold text-secondary-foreground"><Sparkles className="size-3.5" aria-hidden="true" />{text("디지털 컨시어지 · 데모", "Digital concierge · demo")}</span>
         <h1 className="text-3xl font-bold tracking-tight">{text("단디 해주세요", "Dandi, help me")}</h1>
-        <p className="text-muted-foreground">{text("한국 앱 가입, 본인인증, 결제가 어려운 일은 단디가 대신 해요.", "Korean apps, ID checks and payments are hard. Dandi handles them for you.")}</p>
+        <p className="text-muted-foreground">{text("숙박 예약 뒤 음식·이동·티켓 등 한국어 앱에서 막히는 일을 요청하고 견적을 확인할 수 있어요.", "After booking, request help with food, rides and tickets that are hard to access through Korean apps.")}</p>
+        <p className="border border-border bg-secondary p-3 text-sm text-secondary-foreground">{text("아래 업체 응답과 가격은 부산 여행 시연용 예시예요. 실제 업체 접수·주문·배차와 토큰 전송은 발생하지 않아요.", "Partner replies and prices are demo examples for Busan. No real orders, dispatches or token transfers occur.")}</p>
       </header>
 
       {step !== "select" ? (
@@ -154,20 +147,18 @@ export function Concierge() {
           <h2 className="text-xl font-bold">{text("결제", "Payment")}</h2>
           <dl className="grid gap-2 text-sm">
             <div className="flex justify-between gap-3"><dt>{text("결제 금액", "Amount")}</dt><dd className="font-bold tabular-nums">{won(total)}</dd></div>
-            <div className="flex justify-between gap-3"><dt>{text("Solana Pay 결제", "Solana Pay")}</dt><dd className="font-semibold text-primary tabular-nums">{amount(krwToDusd(total))}</dd></div>
-            <div className="flex justify-between gap-3"><dt>{text("받는 곳", "Paid to")}</dt><dd>{text("단디 컨시어지 정산 지갑", "Dandi concierge wallet")}{wallet ? ` · ${shortAddress(wallet)}` : ""}</dd></div>
-            <div className="flex justify-between gap-3"><dt>{text("네트워크 수수료", "Network fee")}</dt><dd>{text("0원 · 단디트립 부담", "₩0 · covered by Dandi Trip")}</dd></div>
+            <div className="flex justify-between gap-3"><dt>{text("환산 예시", "Converted amount")}</dt><dd className="font-semibold text-primary tabular-nums">{amount(krwToDusd(total))}</dd></div>
           </dl>
-          <p className="text-xs text-muted-foreground">{text(`시연용 고정환율 1 USDC = ${KRW_PER_DUSD.toLocaleString("ko-KR")}원 · 숙소 결제와 같은 Solana Pay 흐름으로 결제해요.`, `Demo fixed rate: 1 USDC = ₩${KRW_PER_DUSD.toLocaleString("en-US")} · Paid with the same Solana Pay flow as stays.`)}</p>
-          <Button size="lg" variant="highlight" onClick={() => setStep("done")}><Lock aria-hidden="true" />{text(`결제하기 (데모) · ${won(total)}`, `Pay (demo) · ${won(total)}`)}</Button>
+          <p className="text-xs text-muted-foreground">{text(`시연용 고정환율 1 USDC = ${KRW_PER_DUSD.toLocaleString("ko-KR")}원 · 결제 화면 예시이며 실제 USDC 전송은 없어요.`, `Demo rate: 1 USDC = ₩${KRW_PER_DUSD.toLocaleString("en-US")} · This is a sample payment screen; no USDC is transferred.`)}</p>
+          <Button size="lg" variant="highlight" onClick={() => setStep("done")}><Lock aria-hidden="true" />{text(`시연 결제 완료 · ${won(total)}`, `Complete demo · ${won(total)}`)}</Button>
         </section>
       ) : null}
 
       {service && step === "done" ? (
         <section className="grid justify-items-center gap-3 border border-border bg-card p-8 text-center">
           <span className="grid size-14 place-items-center rounded-full bg-primary text-primary-foreground"><Check className="size-7" strokeWidth={3} aria-hidden="true" /></span>
-          <h2 className="text-xl font-bold">{text("요청이 접수됐어요", "Request received")}</h2>
-          <p className="text-sm text-muted-foreground">{text(`${service.partner[0]}에서 진행 상황을 알려드릴게요. (데모 화면이에요)`, `${service.partner[1]} will keep you posted. (This is a demo screen.)`)}</p>
+          <h2 className="text-xl font-bold">{text("요청 접수 시연이 완료됐어요", "Demo request complete")}</h2>
+          <p className="text-sm text-muted-foreground">{text(`${service.partner[0]} · ${service.eta[0]} 응답 예정 예시예요. 실제 요청이 업체에 전달되지는 않아요.`, `${service.partner[1]} · sample reply time: ${service.eta[1]}. No request is sent to the provider.`)}</p>
           <Button variant="outline" onClick={back}>{text("다른 요청 하기", "Make another request")}</Button>
         </section>
       ) : null}
