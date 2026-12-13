@@ -66,6 +66,10 @@ Keep the mint authority offline. The sponsor dispenses pre-minted USDC from its 
 
 For the existing demo mint, `node scripts/update-devnet-token-metadata.mjs` previews the current and target on-chain name, symbol, and metadata URI. The mint metadata update authority is the keypair in `.data/dandi-devnet-mint-authority.json` in the original `yado` checkout. Set `DANDI_MINT_AUTHORITY_KEYPAIR` to that local file path and `DANDI_METADATA_FEE_PAYER_KEYPAIR` to `.data/escrow-devnet/local-deployment-payer.json`. `--apply-name-symbol` updates only the on-chain name and symbol without Cloudflare access. After `public/brand/usdc.json` and the token image are deployed, `--apply` also updates the metadata URI. The script verifies both public keys and Devnet before signing, then reads the mint again to confirm the result. The sponsor pays metadata transaction fees because the authority has no SOL. The mint address and token balances do not change.
 
+## Test the Faucet Solana Pay QR
+
+Open the Faucet on an HTTPS preview that the phone can reach. Switch the wallet to Solana Devnet, scan the claim QR, and approve the request. The Worker must reach a Devnet RPC to prepare the sponsored transaction and verify prior claims. The sponsor pays the network fee and token-account rent. Each claim sends 1,000 USDC and 0.002 Devnet SOL, including to wallets that already have SOL. Scanning the same QR again reuses its claim; select **New claim QR** for another payout to the same wallet. Browser and QR claims share the 20,000 USDC daily total limit.
+
 ## Configure the Worker
 
 | Worker setting | Value |
@@ -74,7 +78,7 @@ For the existing demo mint, `node scripts/update-devnet-token-metadata.mjs` prev
 | `DANDI_DEVNET_RECIPIENT` | Public booking recipient wallet address |
 | `DANDI_DEVNET_CONCIERGE` | Public wallet that receives add-on payments (set in `wrangler.toml`). Without it, checkout with add-ons returns `add_ons_unavailable`. |
 | `DANDI_DEVNET_SIGNER_KEY` | Worker Secret containing the sponsor's 64-byte Solana CLI keypair as a JSON array |
-| `DANDI_DEVNET_RPC_URL` | Optional HTTPS Devnet JSON-RPC endpoint. Store it as a Worker Secret when the URL includes an API credential. Without it the free public RPCs block Cloudflare's egress, so the browser relays a recent blockhash, the Worker only signs, and the browser submits the faucet transaction itself. |
+| `DANDI_DEVNET_RPC_URL` | HTTPS Devnet JSON-RPC endpoint, required for Solana Pay QR claims. Store it as a Worker Secret when the URL includes an API credential. Without a reachable RPC, the browser can still relay a recent blockhash and submit a browser faucet transaction itself. |
 
 ### Local secrets
 
@@ -94,7 +98,7 @@ Open **Workers & Pages → danditrip → Settings → Variables and Secrets**. A
 
 ## Try a Devnet payment
 
-1. Create a separate test buyer wallet and switch it to Devnet. The buyer can start with zero SOL. On another device, open **Faucet → Show QR to claim on phone** and scan the QR with your phone camera. The link opens the faucet on the phone. Connect a wallet or paste its address, then select **Get USDC**. The faucet also accepts wallet address QR images directly. Use a site address your phone can reach to scan across devices.
+1. Create a separate test buyer wallet and switch it to Devnet. The buyer can start with zero SOL. On another device, open **Faucet → Show QR to claim on phone** and scan the Solana Pay QR in a compatible wallet to approve the sponsored claim. Select **New claim QR** for another payout. The **Claim in browser** link opens the faucet on the phone as an alternative: connect a wallet or paste its address, then select **Get USDC**. The faucet also accepts wallet address QR images directly. Use an HTTPS site your phone can reach to scan across devices.
 2. Wait for the faucet transfer to confirm, then open a stay and choose dates. Use a Devnet Wallet Standard browser extension with `solana:signTransaction` support or a mobile wallet that supports Solana Pay transaction requests on Devnet. Use an HTTPS site reachable from the phone for mobile QR checkout.
 3. Approve the USDC transfer. The Worker signs first as fee payer. The guest's wallet approves the token transfer. The browser checks the finalized Devnet transfer against the booking reference, Token-2022 mint, recipient, amount and fee payer.
 4. Open **My bookings** in the same browser to check the saved booking or open its public transaction in the Devnet explorer.

@@ -18,31 +18,39 @@ const faucetParameter = "faucet";
 
 function FaucetClaimQr() {
   const { text } = useLanguage();
-  const [link, setLink] = useState<string>();
+  const [claimId, setClaimId] = useState(() => crypto.randomUUID());
+  const [claimLinks, setClaimLinks] = useState<{ browser: string; wallet?: string }>();
   const [image, setImage] = useState<string>();
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const url = new URL("/", window.location.origin);
     url.searchParams.set(faucetParameter, "1");
-    const link = url.toString();
+    const wallet = url.protocol === "https:"
+      ? `solana:${new URL(`/api/devnet/faucet/pay?claimId=${claimId}`, url.origin)}`
+      : undefined;
     let active = true;
-    setLink(link);
-    void import("qrcode").then(({ default: qr }) => qr.toDataURL(link, { width: 256, margin: 4 })).then(
+    setImage(undefined);
+    setFailed(false);
+    setClaimLinks({ browser: url.href, wallet });
+    void import("qrcode").then(({ default: qr }) => qr.toDataURL(wallet ?? url.href, { width: 256, margin: 4 })).then(
       (url) => { if (active) setImage(url); },
       () => { if (active) setFailed(true); },
     );
     return () => { active = false; };
-  }, []);
+  }, [claimId]);
 
-  const localLink = link && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(link).hostname);
   return <section className="grid justify-items-center gap-2 border border-border bg-muted p-4 text-center" id="faucet-claim-qr">
-    <p className="text-sm text-muted-foreground">{localLink
-      ? text("다른 기기에서 스캔하려면 휴대폰에서 접속 가능한 사이트 주소로 열어 주세요.", "For scanning from another device, open this page on a site your phone can reach.")
-      : text("휴대폰 카메라로 찍고 받을 지갑을 선택해 주세요.", "Scan with your phone camera, then choose the wallet that should receive the tokens.")}</p>
-    {image ? <Image src={image} alt={text("USDC 받기 링크 QR", "QR code for the USDC claim page")} width={144} height={144} unoptimized />
+    <p className="text-sm text-muted-foreground">{claimLinks?.wallet
+      ? text("지갑을 Devnet으로 바꾸고 QR을 스캔한 뒤 받기를 승인해 주세요.", "Switch your wallet to Devnet, scan the QR code, then approve the claim.")
+      : text("지갑 앱에서 QR을 스캔하려면 휴대폰이 접속할 수 있는 HTTPS 사이트에서 열어 주세요.", "For wallet scans, open this on an HTTPS site your phone can reach.")}</p>
+    {image ? <Image src={image} alt={claimLinks?.wallet ? text("Solana Pay로 USDC 받기 QR", "Solana Pay QR to claim USDC") : text("USDC 받기 링크 QR", "QR for the USDC claim page")} width={144} height={144} unoptimized />
       : <p role="status" className="text-sm">{failed ? text("아래 링크로 받을 수 있어요.", "You can use the link below.") : text("QR 준비 중…", "Preparing QR…")}</p>}
-    {link && <Button asChild variant="outline" size="sm"><a href={link}>{text("받기 링크 열기", "Open claim link")}</a></Button>}
+    <div className="flex flex-wrap justify-center gap-2">
+      {claimLinks?.wallet && <Button asChild variant="outline" size="sm"><a href={claimLinks.wallet}>{text("지갑에서 열기", "Open in wallet")}</a></Button>}
+      {claimLinks && <Button asChild variant="outline" size="sm"><a href={claimLinks.browser}>{text("브라우저에서 받기", "Claim in browser")}</a></Button>}
+      {claimLinks?.wallet && <Button variant="outline" size="sm" onClick={() => setClaimId(crypto.randomUUID())}>{text("새 받기 QR", "New claim QR")}</Button>}
+    </div>
   </section>;
 }
 

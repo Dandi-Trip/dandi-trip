@@ -11,6 +11,7 @@ import {
   PublicKey,
   SystemProgram,
   Transaction,
+  TransactionInstruction,
 } from "@solana/web3.js";
 import bs58 from "bs58";
 import { DUSD_DECIMALS as DECIMALS, toUnits } from "../src/features/dusd";
@@ -141,14 +142,22 @@ function tokenTransfer(settings: DevnetSettings, recent: Blockhash, owner: Publi
 const MEMO_PROGRAM_ID = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
 export const FAUCET_SOL_LAMPORTS = 2_000_000;
 
-export function buildFaucetTransfer(settings: DevnetSettings, recent: Blockhash, recipient: PublicKey, amount: number, claimId: string) {
+export function buildFaucetTransfer(settings: DevnetSettings, recent: Blockhash, recipient: PublicKey, amount: number, claimId: string,
+  walletApproval = false) {
   const transaction = tokenTransfer(settings, recent, settings.signer.publicKey, recipient, amount);
   transaction.add(
     SystemProgram.transfer({ fromPubkey: settings.signer.publicKey, toPubkey: recipient, lamports: FAUCET_SOL_LAMPORTS }),
-    { keys: [], programId: MEMO_PROGRAM_ID, data: Buffer.from(`dandi-faucet:${claimId}`) },
+    new TransactionInstruction({
+      keys: walletApproval ? [{ pubkey: recipient, isSigner: true, isWritable: false }] : [],
+      programId: MEMO_PROGRAM_ID,
+      data: Buffer.from(`dandi-faucet:${claimId}`),
+    }),
   );
-  transaction.sign(settings.signer);
-  return { raw: transaction.serialize(), signature: bs58.encode(transaction.signature!) };
+  transaction.partialSign(settings.signer);
+  return {
+    raw: transaction.serialize({ requireAllSignatures: !walletApproval }),
+    signature: bs58.encode(transaction.signatures.find(({ publicKey }) => publicKey.equals(settings.signer.publicKey))!.signature!),
+  };
 }
 
 type PaymentQuote = { reference: string; amount: number; addOns?: { amount: number } };
