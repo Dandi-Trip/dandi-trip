@@ -158,7 +158,7 @@ export function Concierge() {
             <div className="flex justify-between gap-3"><dt>{text("받는 곳", "Paid to")}</dt><dd>{text("단디 컨시어지 정산 지갑", "Dandi concierge wallet")}{wallet ? ` · ${shortAddress(wallet)}` : ""}</dd></div>
             <div className="flex justify-between gap-3"><dt>{text("네트워크 수수료", "Network fee")}</dt><dd>{text("0원 · 단디트립 부담", "₩0 · covered by Dandi Trip")}</dd></div>
           </dl>
-          <p className="text-xs text-muted-foreground">{text(`시연용 고정환율 1 DUSD = ${KRW_PER_DUSD.toLocaleString("ko-KR")}원 · 숙소 결제와 같은 Solana Pay 흐름으로 결제해요.`, `Demo fixed rate: 1 DUSD = ₩${KRW_PER_DUSD.toLocaleString("en-US")} · Paid with the same Solana Pay flow as stays.`)}</p>
+          <p className="text-xs text-muted-foreground">{text(`시연용 고정환율 1 USDC = ${KRW_PER_DUSD.toLocaleString("ko-KR")}원 · 숙소 결제와 같은 Solana Pay 흐름으로 결제해요.`, `Demo fixed rate: 1 USDC = ₩${KRW_PER_DUSD.toLocaleString("en-US")} · Paid with the same Solana Pay flow as stays.`)}</p>
           <Button size="lg" variant="highlight" onClick={() => setStep("done")}><Lock aria-hidden="true" />{text(`결제하기 (데모) · ${won(total)}`, `Pay (demo) · ${won(total)}`)}</Button>
         </section>
       ) : null}

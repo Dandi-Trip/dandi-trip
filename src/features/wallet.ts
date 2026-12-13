@@ -165,7 +165,7 @@ async function sendSponsoredPayment(wallet: PaymentWallet, account: PaymentAccou
     if (submitted === signature) return signature;
   } catch (error) {
     if (error instanceof SendTransactionError && /transaction simulation failed|blockhash not found/i.test(error.transactionError.message)) {
-      throw new CheckoutError("Devnet에서 결제 거래를 승인하지 않았어요. DUSD 잔액을 확인하고 다시 시도해 주세요.", "Devnet rejected the transaction before sending. Check your DUSD balance and try again.");
+      throw new CheckoutError("Devnet에서 결제 거래를 승인하지 않았어요. USDC 잔액을 확인하고 다시 시도해 주세요.", "Devnet rejected the transaction before sending. Check your USDC balance and try again.");
     }
   }
   throw new WalletSubmissionUncertain(signature);

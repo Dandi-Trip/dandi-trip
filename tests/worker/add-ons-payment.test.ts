@@ -10,7 +10,7 @@ import { createWorker, offCurveReference } from "../support/worker";
 
 const pickup = { flight: "ke1403", arrival: "14:30", party: 4, bags: 4 };
 
-test("the demo checkout converts 279,000 KRW to exactly 186 DUSD and settles it by payee", () => {
+test("the demo checkout converts 279,000 KRW to exactly 186 USDC and settles it by payee", () => {
   assert.deepEqual(checkoutUnits(200_000, 79_000), { stay: 133_333_333, addOns: 52_666_667, total: 186_000_000 });
   const { rows, platform, stayOnly } = settlement(200_000, ["pickup"]);
   assert.deepEqual(rows.map(({ payee, net }) => [payee, net]), [["host", 184_000], ["transport", 67_150]]);

@@ -14,6 +14,10 @@ DANDI_ESCROW_PROGRAM_ID = "21FFMgFPcrmxZ7QZ1kcUtxZ79WeiXAH7nF2zUtjJpR4S"
 # Receive-only demo wallet for add-on (concierge) payments. Public address only.
 DANDI_DEVNET_CONCIERGE = "DUsYatFvUigt6NXxoL4oK24PeEoRSBH33NpE6mCKgYyh"
 
+[previews.vars]
+DANDI_ESCROW_PROGRAM_ID = "21FFMgFPcrmxZ7QZ1kcUtxZ79WeiXAH7nF2zUtjJpR4S"
+DANDI_DEVNET_CONCIERGE = "DUsYatFvUigt6NXxoL4oK24PeEoRSBH33NpE6mCKgYyh"
+
 [assets]
 directory = "./out"
 binding = "ASSETS"

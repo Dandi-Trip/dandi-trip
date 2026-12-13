@@ -214,7 +214,7 @@ export function StayExplorer() {
                 <h1 id="results-title" ref={resultsTitle} tabIndex={-1}>{applied.area ? text(`${applied.area.replace("부산 ", "")} 숙소`, `Stays in ${englishAreas[applied.area].split(",")[0]}`) : text("부산의 숙소", "Stays in Busan")}</h1>
                 <p>{text("광안리 · 영도 · 해운대", "Gwangalli · Yeongdo · Haeundae")}</p>
               </div>
-              <span className="banner-label">Solana Devnet DUSD</span>
+              <span className="banner-label">Solana Devnet USDC</span>
             </div>
             <div className="results-tools">
               <fieldset className="sort-buttons">

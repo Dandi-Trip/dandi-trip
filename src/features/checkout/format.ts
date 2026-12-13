@@ -3,7 +3,7 @@ import { type Language, useLanguage } from "@/features/language";
 import { addOnKrw } from "@/features/add-ons";
 import { listings, translateListing } from "@/features/listings";
 
-// Shared formatting for checkout screens. All amounts are DUSD.
+// Shared formatting for checkout screens. All amounts are USDC.
 export const STATUS = {
   pending: ["결제 대기", "Awaiting payment"],
   confirmed: ["예약 확정", "Booking confirmed"],
@@ -49,7 +49,7 @@ export function bookingName(id: string, language: Language, text: Translate) {
 }
 
 export function amount(value: number) {
-  return `${amountFormatter.format(value)} DUSD`;
+  return `${amountFormatter.format(value)} USDC`;
 }
 
 const wonFormatter = new Intl.NumberFormat("ko-KR");

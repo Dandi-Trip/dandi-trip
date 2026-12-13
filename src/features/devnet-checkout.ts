@@ -36,7 +36,7 @@ const errors = new Map<string, [string, string]>([
   ["sponsor_daily_limit", ["오늘의 수수료 대납 한도에 도달했어요.", "Today's sponsored-payment limit was reached."]],
   ["order_daily_limit", ["오늘의 데모 예약 한도에 도달했어요.", "Today's demo booking limit was reached."]],
   ["add_ons_unavailable", ["지금은 부가서비스를 함께 결제할 수 없어요. 부가서비스를 빼고 다시 시도해 주세요.", "Add-ons can't be paid right now. Remove them and try again."]],
-  ["insufficient_token_balance", ["DUSD 잔액이 부족해요. 상단의 DUSD 받기에서 토큰을 받은 뒤 다시 시도해 주세요.", "Your DUSD balance is too low. Use Get DUSD in the header, then try again."]],
+  ["insufficient_token_balance", ["USDC 잔액이 부족해요. 상단의 USDC 받기에서 토큰을 받은 뒤 다시 시도해 주세요.", "Your USDC balance is too low. Use Get USDC in the header, then try again."]],
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {

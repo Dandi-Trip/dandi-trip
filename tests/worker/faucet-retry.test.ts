@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { decodeTransferCheckedInstruction, TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
-import { Keypair, Transaction } from "@solana/web3.js";
+import { Keypair, SystemInstruction, SystemProgram, Transaction } from "@solana/web3.js";
 import { DevnetState } from "../../worker/index";
-import { FAUCET_AMOUNT } from "../../worker/faucet";
 import { MemoryStorage } from "../support/worker";
 
 function relayedFaucet() {
@@ -24,16 +23,37 @@ function relayedFaucet() {
     }));
     return { status: response.status, body: await response.json() as { signature: string; transaction: string; amount: number } };
   };
-  return { claim };
+  return { claim, signer, address };
 }
 
-test("each faucet claim sends 200 DUSD", async () => {
-  const { claim } = relayedFaucet();
-  const first = await claim();
+test("each new click sends 1,000 USDC and 0.002 SOL from the sponsor", async () => {
+  const { claim, signer, address } = relayedFaucet();
+  const first = await claim({ claimId: crypto.randomUUID() });
   assert.equal(first.status, 200);
-  assert.equal(first.body.amount, 200);
-  const transfer = decodeTransferCheckedInstruction(Transaction.from(Buffer.from(first.body.transaction, "base64")).instructions[1], TOKEN_2022_PROGRAM_ID);
-  assert.equal(transfer.data.amount, BigInt(FAUCET_AMOUNT) * 1_000_000n);
+  assert.equal(first.body.amount, 1_000);
+  const transaction = Transaction.from(Buffer.from(first.body.transaction, "base64"));
+  const transfer = decodeTransferCheckedInstruction(transaction.instructions[1], TOKEN_2022_PROGRAM_ID);
+  assert.equal(transfer.data.amount, 1_000_000_000n);
+  assert.ok(transaction.feePayer?.equals(signer.publicKey));
+  assert.ok(transaction.verifySignatures());
+  assert.ok(transaction.instructions[2].programId.equals(SystemProgram.programId));
+  const sol = SystemInstruction.decodeTransfer(transaction.instructions[2]);
+  assert.ok(sol.fromPubkey.equals(signer.publicKey));
+  assert.equal(sol.toPubkey.toBase58(), address);
+  assert.equal(sol.lamports, 2_000_000n);
+});
+
+test("a second click for the same wallet gets a fresh transfer, while a repeated request does not", async () => {
+  const { claim } = relayedFaucet();
+  const blockhash = Keypair.generate().publicKey.toBase58();
+  const claimId = crypto.randomUUID();
+  const first = await claim({ claimId, blockhash });
+  const repeated = await claim({ claimId, blockhash });
+  const second = await claim({ claimId: crypto.randomUUID(), blockhash });
+  assert.equal(first.status, 200);
+  assert.equal(repeated.body.signature, first.body.signature);
+  assert.equal(second.status, 200);
+  assert.notEqual(second.body.signature, first.body.signature);
 });
 
 test("a claim that never landed is re-signed only for its own signature, up to the retry limit", async () => {

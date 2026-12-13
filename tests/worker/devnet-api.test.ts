@@ -177,7 +177,7 @@ test("faucet signs with a browser-relayed blockhash when the Worker can't reach 
   assert.equal(relay.status, 400);
 });
 
-test("the Solana Pay endpoint returns the same partially signed DUSD payment on retry", async () => {
+test("the Solana Pay endpoint returns the same partially signed USDC payment on retry", async () => {
   const { worker, signer, mint } = createWorker({ DANDI_DEVNET_RPC_URL: "unreachable" });
   const buyer = Keypair.generate();
   const reference = offCurveReference();

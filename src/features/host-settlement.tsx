@@ -91,7 +91,7 @@ export function HostSettlement() {
         <h2 id="payout-title" className="text-xl font-bold">{text("정산 방식", "Payout method")}</h2>
         <div role="radiogroup" aria-labelledby="payout-title" className="grid gap-3">
           <MethodOption selected={payout === "wallet"} onSelect={() => setPayout("wallet")} icon={<Wallet className="size-5" aria-hidden="true" />}
-            title={text("USDC 지갑 정산", "USDC wallet payout")} detail={text("스테이블코인으로 지갑에 바로 정산해요. Devnet 시연은 DUSD로 보여드려요.", "Paid straight to a wallet in stablecoins. The Devnet demo uses DUSD.")} />
+            title={text("USDC 지갑 정산", "USDC wallet payout")} detail={text("스테이블코인으로 지갑에 바로 정산해요. Devnet 시연은 USDC로 보여드려요.", "Paid straight to a wallet in stablecoins. The Devnet demo uses USDC.")} />
           <MethodOption selected={payout === "krw"} onSelect={() => setPayout("krw")} icon={<Banknote className="size-5" aria-hidden="true" />}
             title={text("원화 계좌 정산", "KRW bank payout")} detail={text("제휴 예정 사업자를 통해 원화로 입금해요. 지금은 시뮬레이션이에요.", "Paid in KRW through a planned licensed partner. Simulation only for now.")}>
             <p className="bg-secondary p-3 text-sm text-secondary-foreground">{text("시뮬레이션: 정산일에 원화로 환전해 등록 계좌로 입금돼요.", "Simulation: converted to KRW and sent to the registered account on payout day.")}</p>

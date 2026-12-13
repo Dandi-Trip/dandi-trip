@@ -1,7 +1,7 @@
 "use client";
 
 // Price table and booking summary card, shared by the stay page and checkout. Prices are in KRW and
-// paid in DUSD at the demo's fixed rate.
+// paid in USDC at the demo's fixed rate.
 import { CalendarDays, ShieldCheck, Sparkles, Users } from "lucide-react";
 import Image from "next/image";
 import { addOnKrw, getAddOn, type AddOnId } from "@/features/add-ons";
@@ -26,8 +26,8 @@ export function PriceDetails({ krw, nights, addOns = [], className = "" }: { krw
       <div className="flex justify-between gap-3"><dt>{text("게스트 플랫폼 수수료", "Guest platform fee")}</dt><dd className="tabular-nums">{won(0)}</dd></div>
       <div className="flex justify-between gap-3"><dt>{text("네트워크 수수료", "Network fee")}</dt><dd className="text-right"><span className="tabular-nums">{won(0)}</span> <span className="text-xs text-muted-foreground">{text("· 단디트립 부담", "· covered by Dandi Trip")}</span></dd></div>
       <div className="mt-1 flex justify-between gap-3 border-t border-border pt-3 text-base font-bold"><dt>{text("총 결제금액", "Total")}</dt><dd className="tabular-nums">{won(total)}</dd></div>
-      <div className="flex justify-between gap-3 text-sm font-semibold text-primary"><dt>{text("Solana Pay 결제", "Pay with Solana Pay")}</dt><dd className="tabular-nums">{amount(dusd)}</dd></div>
-      <p className="text-xs text-muted-foreground">{text(`시연용 고정환율 1 DUSD = ${KRW_PER_DUSD.toLocaleString("ko-KR")}원`, `Demo fixed rate: 1 DUSD = ₩${KRW_PER_DUSD.toLocaleString("en-US")}`)}</p>
+      <div className="flex justify-between gap-3 text-sm font-semibold text-primary"><dt>{text("Solana Pay 결제", "Pay with Solana Pay")}</dt><dd className="flex items-center gap-1.5 tabular-nums"><Image src="/brand/usdc-token.svg" alt="" width={32} height={32} aria-hidden="true" />{amount(dusd)}</dd></div>
+      <p className="text-xs text-muted-foreground">{text(`시연용 고정환율 1 USDC = ${KRW_PER_DUSD.toLocaleString("ko-KR")}원`, `Demo fixed rate: 1 USDC = ₩${KRW_PER_DUSD.toLocaleString("en-US")}`)}</p>
     </dl>
   );
 }

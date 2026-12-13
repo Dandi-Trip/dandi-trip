@@ -9,6 +9,7 @@ import {
   Connection,
   Keypair,
   PublicKey,
+  SystemProgram,
   Transaction,
   TransactionInstruction,
 } from "@solana/web3.js";
@@ -139,27 +140,24 @@ function tokenTransfer(settings: DevnetSettings, recent: Blockhash, owner: Publi
 }
 
 const MEMO_PROGRAM_ID = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
+export const FAUCET_SOL_LAMPORTS = 2_000_000;
 
-// Solana Pay faucet: the sponsor sends DUSD and pays the fee. The scanning wallet signs a memo
-// so the wallet has something to approve; it never spends its own tokens or SOL.
-export function buildFaucetRequest(settings: DevnetSettings, recent: Blockhash, account: PublicKey, amount: number, reference: PublicKey) {
-  const memo = new TransactionInstruction({
-    programId: MEMO_PROGRAM_ID,
-    keys: [{ pubkey: account, isSigner: true, isWritable: false }],
-    data: Buffer.from("Dandi Trip Devnet faucet", "utf8"),
-  });
-  const transaction = new Transaction({ feePayer: settings.signer.publicKey, ...recent })
-    .add(...transferInstructions(settings, settings.signer.publicKey, account, amount, reference), memo);
-  transaction.partialSign(settings.signer);
-  const raw = transaction.serialize({ requireAllSignatures: false, verifySignatures: true });
-  const signature = bs58.encode(transaction.signatures.find(({ publicKey }) => publicKey.equals(settings.signer.publicKey))!.signature!);
-  return { serialized: Buffer.from(raw).toString("base64"), signature };
-}
-
-export function buildFaucetTransfer(settings: DevnetSettings, recent: Blockhash, recipient: PublicKey, amount: number) {
+export function buildFaucetTransfer(settings: DevnetSettings, recent: Blockhash, recipient: PublicKey, amount: number, claimId: string,
+  walletApproval = false) {
   const transaction = tokenTransfer(settings, recent, settings.signer.publicKey, recipient, amount);
-  transaction.sign(settings.signer);
-  return { raw: transaction.serialize(), signature: bs58.encode(transaction.signature!) };
+  transaction.add(
+    SystemProgram.transfer({ fromPubkey: settings.signer.publicKey, toPubkey: recipient, lamports: FAUCET_SOL_LAMPORTS }),
+    new TransactionInstruction({
+      keys: walletApproval ? [{ pubkey: recipient, isSigner: true, isWritable: false }] : [],
+      programId: MEMO_PROGRAM_ID,
+      data: Buffer.from(`dandi-faucet:${claimId}`),
+    }),
+  );
+  transaction.partialSign(settings.signer);
+  return {
+    raw: transaction.serialize({ requireAllSignatures: !walletApproval }),
+    signature: bs58.encode(transaction.signatures.find(({ publicKey }) => publicKey.equals(settings.signer.publicKey))!.signature!),
+  };
 }
 
 type PaymentQuote = { reference: string; amount: number; addOns?: { amount: number } };

@@ -50,8 +50,8 @@ export function WalletMenu({ forFaucet = false }: { forFaucet?: boolean }) {
         <DialogHeader>
           <DialogTitle>{address ? text("Devnet 지갑", "Devnet wallet") : text("Devnet 지갑 연결", "Connect a Devnet wallet")}</DialogTitle>
           <DialogDescription>{forFaucet
-            ? text("DUSD를 받을 지갑에서 Solana Devnet을 활성화해 주세요.", "Enable Solana Devnet in the wallet that will receive DUSD.")
-            : text("지갑에서 Solana Devnet을 활성화해 주세요. 결제는 테스트 DUSD만 사용합니다.", "Enable Solana Devnet in your wallet. Payments use test DUSD only.")}</DialogDescription>
+            ? text("USDC를 받을 지갑에서 Solana Devnet을 활성화해 주세요.", "Enable Solana Devnet in the wallet that will receive USDC.")
+            : text("지갑에서 Solana Devnet을 활성화해 주세요. 결제는 테스트 USDC만 사용합니다.", "Enable Solana Devnet in your wallet. Payments use test USDC only.")}</DialogDescription>
         </DialogHeader>
         {address && wallet ? (
           <div className="grid gap-3">
@@ -71,7 +71,7 @@ export function WalletMenu({ forFaucet = false }: { forFaucet?: boolean }) {
           <div className="grid gap-2">
             {!wallets && <p role="status">{text("지갑을 찾고 있어요.", "Looking for wallets.")}</p>}
             {wallets?.length === 0 && <p className="text-sm">{forFaucet
-              ? text("지갑 앱에서 주소를 복사해 DUSD 받기 화면에 붙여넣을 수 있어요.", "Copy the address from your wallet app and paste it on the DUSD claim screen.")
+              ? text("지갑 앱에서 주소를 복사해 USDC 받기 화면에 붙여넣을 수 있어요.", "Copy the address from your wallet app and paste it on the USDC claim screen.")
               : text("연결 가능한 Solana 지갑 확장 프로그램이 없어요. 예약 화면의 Solana Pay QR도 이용할 수 있어요.", "No compatible Solana wallet extension was found. You can also use the Solana Pay QR at checkout.")}</p>}
             {wallets?.map((candidate) => <Button key={candidate.name} variant="outline" className="justify-start" disabled={busy} onClick={() => { void changeConnection(() => connect(candidate)); }}><Wallet />{candidate.name}</Button>)}
           </div>

@@ -90,7 +90,7 @@ export function ReceiptView({ order, celebrate, onDone }: { order: Reservation; 
             <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("픽업 정보", "Pickup")}</dt>
               <dd className="text-right">{order.addOns.pickup.flight} · {order.addOns.pickup.arrival} {text("도착", "arrival")} · {guestCount(order.addOns.pickup.party, text)} · {text(`캐리어 ${order.addOns.pickup.bags}개`, `${order.addOns.pickup.bags} suitcases`)}</dd></div>
           ) : null}
-          <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("결제 방법", "Payment")}</dt><dd>Solana Devnet · DUSD</dd></div>
+          <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("결제 방법", "Payment")}</dt><dd className="flex items-center gap-2">Solana Devnet · <Image src="/brand/usdc-token.svg" alt="" width={32} height={32} aria-hidden="true" /> USDC</dd></div>
           <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("네트워크 수수료", "Network fee")}</dt><dd>{text("0 · 단디트립 부담", "0 · covered by Dandi Trip")}</dd></div>
           {order.signature ? (
             <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("블록체인 영수증", "On-chain receipt")}</dt>
