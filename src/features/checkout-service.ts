@@ -138,7 +138,7 @@ function decodeBooking(payload: string): Booking {
   const { id, listingId, checkIn, checkOut, guests, reference, units, createdAt, sponsored: savedOrder, escrowCapability, addOns: savedAddOns } = parseRecord(payload);
   const sponsored = parseSponsoredOrder(savedOrder);
   const listing = getListing(listingId);
-  const addOns = listing ? parseAddOns(savedAddOns, listing.guests) : "invalid";
+  const addOns = listing ? parseAddOns(savedAddOns) : "invalid";
   const arrival = dateValue(checkIn);
   const departure = dateValue(checkOut);
 
@@ -256,9 +256,9 @@ function validateSelection(selection: StaySelection, now: number) {
   if (nights > DUSD_MAX_NIGHTS) {
     throw new ReservationError(`한 번에 최대 ${DUSD_MAX_NIGHTS}박을 예약할 수 있어요.`, `You can book up to ${DUSD_MAX_NIGHTS} nights at a time.`, 400);
   }
-  const addOns = parseAddOns(selection.addOns, listing.guests);
+  const addOns = parseAddOns(selection.addOns);
   if (addOns === "invalid") {
-    throw new ReservationError("부가서비스 정보를 확인해 주세요. 픽업은 항공편 번호와 도착 시간이 필요해요.", "Check your add-ons. A pickup needs a flight number and arrival time.", 400);
+    throw new ReservationError("부가서비스 정보를 확인해 주세요. 선택한 공항 이동 시간을 입력해야 해요.", "Check your add-ons. Enter a time for each selected airport transfer.", 400);
   }
   const units = checkoutUnits(listing.krw * nights, addOnKrw(addOns?.ids));
   if (!Number.isSafeInteger(units.total) || units.stay <= 0) {
