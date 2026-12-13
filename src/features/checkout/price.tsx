@@ -55,7 +55,7 @@ export function SummaryCard({ listing, checkIn, checkOut, guests, addOns = [] }:
         <h3 className="font-bold">{text("요금 세부정보", "Price details")}</h3>
         <PriceDetails krw={listing.krw} nights={nights} addOns={addOns} />
       </div>
-      <p className="flex items-center gap-2 bg-secondary px-3 py-2 text-xs font-semibold text-secondary-foreground"><ShieldCheck className="size-4 shrink-0" aria-hidden="true" /> {text("숙박비와 부가서비스를 한 번의 Solana 거래로 결제해요", "Your stay and add-ons are paid in one Solana transaction")}</p>
+      <p className="flex items-center gap-2 bg-secondary px-3 py-2 text-xs font-semibold text-secondary-foreground"><ShieldCheck className="size-4 shrink-0" aria-hidden="true" /> {text("숙박비는 Solana 거래 후 체크인 확인 전까지 에스크로에 보관돼요", "Your stay payment is held in escrow until check-in is confirmed")}</p>
     </div>
   );
 }
