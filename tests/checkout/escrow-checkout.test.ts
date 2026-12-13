@@ -6,6 +6,7 @@ import { verifySponsoredTransaction } from "../../src/features/browser-payment";
 import { deriveEscrowAddress, escrowDepositInstruction } from "../../src/lib/escrow-instructions";
 import { DEVNET_RPC } from "../../src/features/solana";
 import { listings } from "../../src/features/listings";
+import { krwToDusd } from "../../src/features/dusd";
 
 function browserStorage() {
   const entries = new Map<string, string>();
@@ -54,7 +55,7 @@ test("escrow checkout hashes and reuses its browser-only capability after an int
     return Response.json({
       ...config,
       id,
-      amount: listings[0].price * 2,
+      amount: krwToDusd(listings[0].krw * 2),
       payUrl: `solana:https://worker.example/api/devnet/pay/${id}`,
       createdAt: new Date(now).toISOString(),
       expiresAt: new Date(now + 20 * 60_000).toISOString(),

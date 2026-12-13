@@ -1,14 +1,27 @@
 "use client";
 
 // Booking confirmation with the on-chain receipt link and a calendar download.
-import { CalendarPlus, Check, ExternalLink } from "lucide-react";
+import { CalendarPlus, Check, ExternalLink, Sparkles } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
+import { getAddOn } from "@/features/add-ons";
 import { Button } from "@/components/ui/button";
 import type { Reservation } from "@/features/checkout-service";
 import { useLanguage } from "@/features/language";
 import { listings, translateListing } from "@/features/listings";
 import { explorerTxUrl } from "@/features/solana";
-import { amount, bookingCode, guestCount, locales, nightsLabel, shortAddress } from "./format";
+import { amount, bookingCode, bookingKrw, guestCount, locales, nightsLabel, shortAddress, won } from "./format";
+
+function StatusRow({ label, status }: { label: string; status: string }) {
+  return (
+    <li className="flex items-center justify-between gap-3 px-4 py-3">
+      <span className="font-semibold">{label}</span>
+      <span className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+        <span className="size-2.5 rounded-full bg-emerald-500" aria-hidden="true" />{status}
+      </span>
+    </li>
+  );
+}
 
 function downloadCalendar(order: Reservation, name: string) {
   const day = (value: string) => value.replaceAll("-", "");
@@ -40,6 +53,22 @@ export function ReceiptView({ order, celebrate, onDone }: { order: Reservation; 
         <p className="border border-border bg-secondary px-3 py-1 text-sm font-bold tracking-wider text-secondary-foreground">{text("예약 번호", "Booking no.")} {bookingCode(order.id)}</p>
       </div>
 
+      <ul className="grid divide-y divide-border border border-border bg-card" aria-label={text("예약 상태", "Booking status")}>
+        <StatusRow label={name} status={text("예약 확정", "Confirmed")} />
+        {order.addOns?.ids.map((id) => {
+          const addOn = getAddOn(id);
+          return <StatusRow key={id} label={`${addOn.icon} ${text(addOn.ko, addOn.en)}`} status={text("예약 접수", "Request received")} />;
+        })}
+        <StatusRow label={text("결제 상태", "Payment")} status={text("온체인 결제 완료", "Paid on-chain")} />
+        {order.signature ? (
+          <li className="px-4 py-3">
+            <a className="inline-flex items-center gap-1 font-semibold text-primary underline underline-offset-4" href={explorerTxUrl(order.signature)} target="_blank" rel="noreferrer">
+              {text("Solana Explorer에서 거래 보기", "View transaction on Solana Explorer")} <ExternalLink className="size-3.5" aria-hidden="true" />
+            </a>
+          </li>
+        ) : null}
+      </ul>
+
       <div className="grid gap-0 border border-border bg-card">
         {listing && display ? (
           <div className="flex gap-4 p-4">
@@ -56,7 +85,11 @@ export function ReceiptView({ order, celebrate, onDone }: { order: Reservation; 
           <div className="grid gap-1 p-4"><span className="text-xs font-semibold text-muted-foreground">{text("체크아웃", "Check-out")}</span><span className="font-bold">{new Intl.DateTimeFormat(locales[language], { timeZone: "UTC", month: "short", day: "numeric", weekday: "short" }).format(new Date(order.checkOut))}</span></div>
         </div>
         <dl className="grid gap-2 border-t border-border p-4 text-sm">
-          <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("결제 금액", "Amount paid")}</dt><dd className="font-bold tabular-nums">{amount(order.total)}</dd></div>
+          <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("결제 금액", "Amount paid")}</dt><dd className="text-right font-bold tabular-nums">{won(bookingKrw(order))} <span className="font-normal text-muted-foreground">· {amount(order.total)}</span></dd></div>
+          {order.addOns?.pickup ? (
+            <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("픽업 정보", "Pickup")}</dt>
+              <dd className="text-right">{order.addOns.pickup.flight} · {order.addOns.pickup.arrival} {text("도착", "arrival")} · {guestCount(order.addOns.pickup.party, text)} · {text(`캐리어 ${order.addOns.pickup.bags}개`, `${order.addOns.pickup.bags} suitcases`)}</dd></div>
+          ) : null}
           <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("결제 방법", "Payment")}</dt><dd>Solana Devnet · DUSD</dd></div>
           <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("네트워크 수수료", "Network fee")}</dt><dd>{text("0 · 단디트립 부담", "0 · covered by Dandi Trip")}</dd></div>
           {order.signature ? (
@@ -68,7 +101,13 @@ export function ReceiptView({ order, celebrate, onDone }: { order: Reservation; 
 
       <div className="grid gap-2 sm:grid-cols-2">
         <Button variant="outline" onClick={() => downloadCalendar(order, name)}><CalendarPlus aria-hidden="true" /> {text("캘린더에 추가", "Add to calendar")}</Button>
-        <Button onClick={onDone}><Check aria-hidden="true" /> {text("완료", "Done")}</Button>
+        <Button variant="outline" onClick={onDone}><Check aria-hidden="true" /> {text("완료", "Done")}</Button>
+      </div>
+      <div className="grid gap-2 border border-primary/40 bg-secondary p-4 text-center">
+        <p className="text-sm font-semibold text-secondary-foreground">{text("여행 중 필요한 건 단디에게 맡기세요. 음식 주문, 쇼핑, 티케팅까지.", "Leave the rest to Dandi: food delivery, shopping, tickets and more.")}</p>
+        <Button asChild size="lg" variant="highlight" className="h-14 text-base">
+          <Link href="/concierge/"><Sparkles aria-hidden="true" /> {text("단디 해주세요", "Dandi, help me")}</Link>
+        </Button>
       </div>
       <p className="text-center text-xs text-muted-foreground">{text("이 예약은 상단의 '내 예약'에서 언제든 다시 볼 수 있어요. Solana Devnet 테스트 예약이에요.", "Find this booking any time under My bookings. This is a Solana Devnet test booking.")}</p>
     </div>

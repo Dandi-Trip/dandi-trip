@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Connection, PublicKey } from "@solana/web3.js";
-import { ExternalLink, LoaderCircle, ShieldCheck, Store } from "lucide-react";
+import { ExternalLink, LoaderCircle, ReceiptText, ShieldCheck, Store } from "lucide-react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { decodeEscrowState, deriveEscrowAddress } from "@/lib/escrow-instructions";
@@ -133,6 +134,7 @@ export function EscrowHost() {
           <DialogDescription>{text("이 브라우저에서 만든 Devnet 에스크로 예약을 관리해요.", "Manage Devnet escrow bookings created in this browser.")}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
+          <Button asChild variant="highlight"><Link href="/host/" onClick={() => setOpen(false)}><ReceiptText aria-hidden="true" />{text("정산 예정 내역 보기", "View upcoming payouts")}</Link></Button>
           <p className="flex items-start gap-2 border border-border bg-secondary p-3 text-sm text-secondary-foreground"><ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{text("체크인은 시연용 호스트 동작이에요. 정산은 온체인 체크인 후 30초가 지나면 가능해요.", "Check-in is a demo host action. Settlement unlocks 30 seconds after on-chain check-in.")}</p>
           {problem ? <p className="border border-destructive/40 p-3 text-sm text-destructive" role="alert">{problem}</p> : null}
           {orders === undefined ? <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status"><LoaderCircle className="size-4 animate-spin" aria-hidden="true" />{text("예약을 불러오고 있어요.", "Loading bookings.")}</p> : null}

@@ -28,6 +28,7 @@ export class DevnetState {
       return json({
         mint: settings.mint.toBase58(), recipient: settings.recipient.toBase58(), feePayer: settings.signer.publicKey.toBase58(),
         faucetAmount: FAUCET_AMOUNT, ...(program ? { escrowProgram: program.toBase58() } : {}),
+        ...(settings.concierge ? { concierge: settings.concierge.toBase58() } : {}),
       });
     }
     if (!settings) return fail("devnet_service_not_configured", 503);

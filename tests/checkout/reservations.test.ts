@@ -4,6 +4,7 @@ import { Keypair, PublicKey } from "@solana/web3.js";
 import bs58 from "bs58";
 import { createReservation, getBookingIds, getLocallyUnavailable, getReservation, getSavedSignature, prepareWalletPayment, saveSignature } from "../../src/features/checkout-service";
 import { listings } from "../../src/features/listings";
+import { krwToDusd } from "../../src/features/dusd";
 
 function browserStorage() {
   const entries = new Map<string, string>();
@@ -53,7 +54,7 @@ test("browser checkout preserves the sponsored order and reuses an identical hol
     }
     const id = `sponsored-order-${placements.length}`;
     return Response.json({
-      ...config, id, amount: 3.6, payUrl: `solana:https://worker.example/api/devnet/pay/${id}`,
+      ...config, id, amount: krwToDusd(listings[0].krw * 2), payUrl: `solana:https://worker.example/api/devnet/pay/${id}`,
       createdAt: new Date(now).toISOString(), expiresAt: new Date(now + 20 * 60_000).toISOString(),
     }, { status: 201 });
   });
@@ -66,7 +67,7 @@ test("browser checkout preserves the sponsored order and reuses an identical hol
   assert.equal(duplicate.reference, booking.reference);
   assert.deepEqual(getBookingIds(), [booking.id]);
   assert.deepEqual(await getReservation(booking.id, "en"), booking);
-  assert.equal(booking.total, listing.price * 2);
+  assert.equal(booking.total, krwToDusd(listing.krw * 2));
   assert.equal(booking.createdAt, "2026-12-08T00:00:00.000Z");
   assert.equal(booking.expiresAt, "2026-12-08T00:20:00.000Z");
   assert.equal(booking.status, "pending");

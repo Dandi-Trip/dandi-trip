@@ -15,7 +15,8 @@ export type Listing = {
   details: string;
   description: string;
   guests: number;
-  price: number;
+  /** Nightly rate in KRW. Checkout converts it to DUSD at the demo rate. */
+  krw: number;
   rating: string;
   amenities: string[];
 };
@@ -23,7 +24,7 @@ export type Listing = {
 export const listings: Listing[] = [
   {
     id: "gwangan-window",
-    name: "광안, 바다의 창",
+    name: "광안리 오션뷰 스테이",
     city: "부산 광안리",
     district: "수영구",
     category: "오션뷰",
@@ -33,10 +34,10 @@ export const listings: Listing[] = [
       { src: "/stays/gwangan-bedroom.webp", alt: "바다가 보이는 광안리 침실" },
     ],
     alt: "통창 너머로 광안대교가 보이는 거실",
-    details: "최대 2인 · 침실 1개",
+    details: "최대 4인 · 침실 2개",
     description: "통창 너머로 광안대교와 드넓은 바다가 들어오는 집입니다. 집 앞 산책로를 걸어 광안리 해변까지 갈 수 있어요.",
-    guests: 2,
-    price: 1.8,
+    guests: 4,
+    krw: 100_000,
     rating: "4.98",
     amenities: ["오션뷰", "주방", "무료 Wi-Fi"],
   },
@@ -55,7 +56,7 @@ export const listings: Listing[] = [
     details: "최대 4인 · 침실 2개",
     description: "흰여울의 조용한 골목 위에서 부산항을 바라보는 작은 독채입니다. 바다가 보이는 테라스와 여럿이 둘러앉을 식탁이 있어요.",
     guests: 4,
-    price: 2.4,
+    krw: 130_000,
     rating: "4.96",
     amenities: ["테라스", "주방", "무료 Wi-Fi"],
   },
@@ -74,7 +75,7 @@ export const listings: Listing[] = [
     details: "최대 3인 · 침실 1개",
     description: "해운대 해변과 골목 상점 사이에 자리한 로프트입니다. 긴 창으로 들어오는 햇빛을 즐기며 여유롭게 하루를 시작해 보세요.",
     guests: 3,
-    price: 2.1,
+    krw: 95_000,
     rating: "4.94",
     amenities: ["해변 도보권", "주방", "무료 Wi-Fi"],
   },
@@ -106,9 +107,9 @@ const englishListings: Record<string, {
   name: string; district: string; alt: string; details: string; description: string; amenities: string[]; photoAlts: string[];
 }> = {
   "gwangan-window": {
-    name: "Gwangalli Seafront Stay", district: "Suyeong-gu",
+    name: "Gwangalli Ocean View Stay", district: "Suyeong-gu",
     alt: "Living room overlooking Gwangan Bridge through floor-to-ceiling windows",
-    details: "Up to 2 guests · 1 bedroom",
+    details: "Up to 4 guests · 2 bedrooms",
     description: "Floor-to-ceiling windows frame Gwangan Bridge and the open sea. Follow the promenade outside to Gwangalli Beach.",
     amenities: ["Ocean view", "Kitchen", "Free Wi-Fi"],
     photoAlts: ["Dining area overlooking Gwangan Bridge", "Bedroom with a sea view in Gwangalli"],

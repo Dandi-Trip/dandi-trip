@@ -1,5 +1,6 @@
 import { CheckoutError, type Reservation } from "@/features/checkout-service";
 import { type Language, useLanguage } from "@/features/language";
+import { addOnKrw } from "@/features/add-ons";
 import { listings, translateListing } from "@/features/listings";
 
 // Shared formatting for checkout screens. All amounts are DUSD.
@@ -49,6 +50,18 @@ export function bookingName(id: string, language: Language, text: Translate) {
 
 export function amount(value: number) {
   return `${amountFormatter.format(value)} DUSD`;
+}
+
+const wonFormatter = new Intl.NumberFormat("ko-KR");
+
+export function won(krw: number) {
+  return `${wonFormatter.format(krw)}원`;
+}
+
+// KRW total of a booking: the nightly rate times the nights, plus any add-ons.
+export function bookingKrw(order: Pick<Reservation, "listingId" | "nights" | "addOns">) {
+  const listing = listings.find(({ id }) => id === order.listingId);
+  return (listing ? listing.krw * order.nights : 0) + addOnKrw(order.addOns?.ids);
 }
 
 export function dateRange(checkIn: string, checkOut: string, language: Language) {

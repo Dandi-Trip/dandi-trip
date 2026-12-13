@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CheckoutDialog } from "./checkout";
+import { won } from "./checkout/format";
 import { getLocallyUnavailable, observePayment } from "./checkout-service";
 import { categories, englishAreas, englishCategories, listings, translateListing, type Category, type Listing } from "./listings";
 import { useLanguage } from "./language";
@@ -105,7 +106,7 @@ export function StayExplorer() {
     && !unavailable.includes(item.id)
   );
   if (sort === "rating") visible.sort((first, second) => Number(second.rating) - Number(first.rating));
-  if (sort === "price") visible.sort((first, second) => first.price - second.price);
+  if (sort === "price") visible.sort((first, second) => first.krw - second.krw);
 
   function selectDate(value: string) {
     if (!fields.checkIn || fields.checkOut || value <= fields.checkIn) {
@@ -260,7 +261,7 @@ export function StayExplorer() {
                       </div>
                     </div>
                     <div className="listing-booking">
-                      <div className="stay-price listing-rate"><span>{text("1박 요금", "Nightly rate")}</span><strong>{listing.price.toFixed(2)} DUSD</strong></div>
+                      <div className="stay-price listing-rate"><span>{text("1박 요금", "Nightly rate")}</span><strong>{won(listing.krw)}</strong></div>
                       <div className="listing-dates" aria-label={text(`${display.name} 이번 주 예약 가능 날짜`, `Available dates for ${display.name}`)}>
                         {Array.from({ length: 7 }, (_, index) => {
                           const result = calendar[index];
