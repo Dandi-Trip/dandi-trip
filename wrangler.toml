@@ -18,6 +18,11 @@ DANDI_DEVNET_CONCIERGE = "DUsYatFvUigt6NXxoL4oK24PeEoRSBH33NpE6mCKgYyh"
 DANDI_ESCROW_PROGRAM_ID = "21FFMgFPcrmxZ7QZ1kcUtxZ79WeiXAH7nF2zUtjJpR4S"
 DANDI_DEVNET_CONCIERGE = "DUsYatFvUigt6NXxoL4oK24PeEoRSBH33NpE6mCKgYyh"
 
+[observability.logs]
+enabled = true
+invocation_logs = true
+head_sampling_rate = 1
+
 [assets]
 directory = "./out"
 binding = "ASSETS"
