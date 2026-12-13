@@ -1,7 +1,7 @@
 import type { DurableObjectState, Env } from "./bindings";
 import { configured, rememberRelayedBlockhash } from "./devnet";
 import { escrowProgram } from "./escrow";
-import { claimFaucet, FAUCET_AMOUNT } from "./faucet";
+import { claimFaucet, FAUCET_AMOUNT, handleFaucetRequest } from "./faucet";
 import { CORS_HEADERS, fail, json, readJson } from "./http";
 import { createOrder, handleEscrowAction, handlePaymentRequest } from "./orders";
 
@@ -37,6 +37,8 @@ export class DevnetState {
     }
 
     if (pathname === "/api/devnet/faucet" && request.method === "POST") return claimFaucet(request, settings, this.state.storage, this.env);
+    const faucetRequest = pathname.match(/^\/api\/devnet\/faucet\/pay\/([1-9A-HJ-NP-Za-km-z]{32,44})$/);
+    if (faucetRequest) return handleFaucetRequest(request, faucetRequest[1], settings, this.state.storage, this.env);
     if (pathname === "/api/devnet/orders" && request.method === "POST") return createOrder(request, settings, this.state.storage, escrowProgram(this.env));
 
     const host = pathname.match(/^\/api\/devnet\/escrow\/([a-f\d-]{36})$/i);

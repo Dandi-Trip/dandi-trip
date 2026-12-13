@@ -7,7 +7,6 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { BookingsDialog } from "./checkout";
 import { StayTheme } from "./stay-theme";
-import { WalletMenu } from "./wallet-menu";
 import { useLanguage } from "./language";
 import { DevnetFaucet } from "./devnet-faucet";
 
@@ -28,7 +27,6 @@ export function SiteHeader() {
             <button type="button" lang="en" aria-pressed={language === "en"} onClick={() => setLanguage("en")}>English</button>
           </span>
           <StayTheme />
-          <WalletMenu />
           <DevnetFaucet />
           <Button variant="outline" size="sm" onClick={() => setBookingsOpen(true)}><Ticket />{text("내 예약", "My bookings")}</Button>
         </nav>

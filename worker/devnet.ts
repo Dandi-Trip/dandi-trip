@@ -10,6 +10,7 @@ import {
   Keypair,
   PublicKey,
   Transaction,
+  TransactionInstruction,
 } from "@solana/web3.js";
 import bs58 from "bs58";
 import { DUSD_DECIMALS as DECIMALS, toUnits } from "../src/features/dusd";
@@ -135,6 +136,24 @@ function transferInstructions(settings: DevnetSettings, owner: PublicKey, recipi
 
 function tokenTransfer(settings: DevnetSettings, recent: Blockhash, owner: PublicKey, recipient: PublicKey, amount: number, reference?: PublicKey) {
   return new Transaction({ feePayer: settings.signer.publicKey, ...recent }).add(...transferInstructions(settings, owner, recipient, amount, reference));
+}
+
+const MEMO_PROGRAM_ID = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
+
+// Solana Pay faucet: the sponsor sends DUSD and pays the fee. The scanning wallet signs a memo
+// so the wallet has something to approve; it never spends its own tokens or SOL.
+export function buildFaucetRequest(settings: DevnetSettings, recent: Blockhash, account: PublicKey, amount: number, reference: PublicKey) {
+  const memo = new TransactionInstruction({
+    programId: MEMO_PROGRAM_ID,
+    keys: [{ pubkey: account, isSigner: true, isWritable: false }],
+    data: Buffer.from("Dandi Trip Devnet faucet", "utf8"),
+  });
+  const transaction = new Transaction({ feePayer: settings.signer.publicKey, ...recent })
+    .add(...transferInstructions(settings, settings.signer.publicKey, account, amount, reference), memo);
+  transaction.partialSign(settings.signer);
+  const raw = transaction.serialize({ requireAllSignatures: false, verifySignatures: true });
+  const signature = bs58.encode(transaction.signatures.find(({ publicKey }) => publicKey.equals(settings.signer.publicKey))!.signature!);
+  return { serialized: Buffer.from(raw).toString("base64"), signature };
 }
 
 export function buildFaucetTransfer(settings: DevnetSettings, recent: Blockhash, recipient: PublicKey, amount: number) {

@@ -38,6 +38,17 @@ export async function devnetSignatureStatus(signature: string): Promise<"landed"
   }
 }
 
+// The first successful transaction that carries a Solana Pay reference key, if any.
+export async function findReferenceSignature(reference: string): Promise<string | undefined> {
+  try {
+    const reply = await devnetCall("getSignaturesForAddress", [reference, { limit: 1, commitment: "confirmed" }]);
+    const found = (reply?.result as { signature?: unknown; err?: unknown }[] | undefined)?.[0];
+    return found && found.err === null && typeof found.signature === "string" ? found.signature : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function sendSignedDevnetTransaction(base64: string) {
   const reply = await devnetCall("sendTransaction", [base64, { encoding: "base64", preflightCommitment: "confirmed", maxRetries: 3 }], 15_000);
   if (typeof reply?.result === "string") return reply.result;
