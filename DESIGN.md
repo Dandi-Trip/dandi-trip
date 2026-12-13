@@ -11,7 +11,7 @@ Dandi Trip is a Korean and English lodging booking demo for Busan. Every screen 
 | Stay detail | The title and rating sit above a section tab bar. The photo gallery and stay information table sit beside a sticky booking card with a calendar, guest count, the Book button, and the price table. | `src/features/stay-detail.tsx`, `src/features/stay-calendar.tsx` |
 | Confirm and pay | A full-screen dialog modeled on mainstream booking checkouts. It shows trip details, the payment method (browser wallet or Solana Pay QR), and notes on the left, and a sticky summary card on the right. After payment starts, the left column becomes a four-step progress list and then a receipt. | `src/features/checkout/` |
 | My bookings | A dialog listing bookings saved in this browser. It opens a receipt for confirmed bookings and resumes payment for pending ones with the same components as checkout. | `src/features/checkout/bookings.tsx` |
-| Faucet | A dialog for claiming test DUSD by connected wallet, pasted address, wallet QR scan, or a phone claim QR. | `src/features/devnet-faucet.tsx` |
+| Faucet | A dialog with a Solana Pay claim QR and a pasted wallet address option. Both dispense demo USDC and a small Devnet SOL balance. | `src/features/devnet-faucet.tsx` |
 
 ## Color and themes
 
