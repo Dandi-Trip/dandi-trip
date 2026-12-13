@@ -100,7 +100,9 @@ function parseBlockhash(value: Record<string, unknown> | undefined): Blockhash |
 
 export async function connectDevnet(env: Env) {
   // Validate every fallback against the Devnet genesis hash before using it.
-  const endpoints = [...new Set([env.DANDI_DEVNET_RPC_URL, DEVNET_RPC, "https://api.devnet.solana.com"].filter((endpoint): endpoint is string => Boolean(endpoint)))];
+  const endpoints = env.DANDI_DEVNET_DEBUG === "true" && env.DANDI_DEVNET_RPC_URL
+    ? [env.DANDI_DEVNET_RPC_URL]
+    : [...new Set([env.DANDI_DEVNET_RPC_URL, DEVNET_RPC, "https://api.devnet.solana.com"].filter((endpoint): endpoint is string => Boolean(endpoint)))];
   const connections = endpoints.map(async (endpoint) => {
     const url = new URL(endpoint);
     const localDebugEndpoint = env.DANDI_DEVNET_DEBUG === "true" && url.protocol === "http:" &&
