@@ -1,22 +1,20 @@
 "use client";
 
 // Full-screen confirm-and-pay dialog: review, pick a payment method, then follow PaymentProgress.
-import { ArrowLeft, CircleAlert, Clock3, Lock, ReceiptText, ShieldCheck, Wallet } from "lucide-react";
+import { ArrowLeft, CircleAlert, Clock3, Lock, ReceiptText, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { CheckoutError, createReservation, type Reservation } from "@/features/checkout-service";
 import { DUSD_MAX_NIGHTS, getDevnetCheckoutConfig } from "@/features/devnet-checkout";
-import { addOnKrw, parseAddOns, type AddOnId, type AirportTransferTimes } from "@/features/add-ons";
 import { checkoutUnits, DUSD_UNITS } from "@/features/dusd";
 import { useLanguage } from "@/features/language";
 import { type Listing, translateListing } from "@/features/listings";
-import { AddOnsPicker } from "./add-ons-picker";
-import { amount, dateRange, errorText, guestCount, nextDay, nightsBetween, nightsLabel, seoulDate, won } from "./format";
+ import { amount, dateRange, errorText, guestCount, nextDay, nightsBetween, nightsLabel, seoulDate, won } from "./format";
 import { PaymentProgress, ProgressSteps } from "./payment-progress";
 import { SummaryCard } from "./price";
 import { ReceiptView } from "./receipt";
-import { MethodOption, PaymentMethods } from "./wallet-choice";
+import { PaymentMethods } from "./wallet-choice";
 
 type CheckoutProps = {
   listing: Listing;
@@ -34,25 +32,14 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
   const departure = checkOut && checkOut > arrival ? checkOut : nextDay(arrival);
   const party = Math.max(1, Math.min(listing.guests, guests));
   const nights = nightsBetween(arrival, departure);
-  const [addOnIds, setAddOnIds] = useState<AddOnId[]>(["pickup"]);
-  const [airportTimes, setAirportTimes] = useState<AirportTransferTimes>({});
-  const hasAirportTransfer = addOnIds.includes("pickup") || addOnIds.includes("sending");
-  const addOns = parseAddOns({ ids: addOnIds, ...(hasAirportTransfer ? { airportTimes } : {}) });
   const stayKrw = listing.krw * nights;
-  const totalKrw = stayKrw + addOnKrw(addOnIds);
-  const total = checkoutUnits(stayKrw, addOnKrw(addOnIds)).total / DUSD_UNITS;
-  const [paymentMode, setPaymentMode] = useState<"direct" | "escrow">("direct");
+  const total = checkoutUnits(stayKrw, 0).total / DUSD_UNITS;
   const [escrowAvailable, setEscrowAvailable] = useState(false);
   const [phase, setPhase] = useState<"review" | "creating" | "progress">("review");
   const [error, setError] = useState<unknown>();
   const [order, setOrder] = useState<Reservation>();
   const sending = useRef(false);
-  const ready = nights > 0 && nights <= DUSD_MAX_NIGHTS && addOns !== "invalid";
-
-  function toggleAddOn(id: AddOnId) {
-    setAddOnIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
-    setPaymentMode("direct");
-  }
+  const ready = nights > 0 && nights <= DUSD_MAX_NIGHTS;
 
   useEffect(() => {
     let active = true;
@@ -68,15 +55,11 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
 
   async function confirmAndPay() {
     if (sending.current) return;
-    if (addOns === "invalid") {
-      setError(new CheckoutError("선택한 공항 이동 시간을 입력해 주세요.", "Enter a time for each selected airport transfer."));
-      return;
-    }
-    sending.current = true;
+     sending.current = true;
     setError(undefined);
     setPhase("creating");
     try {
-      const reservation = order?.status === "pending" ? order : await createReservation({ listingId: listing.id, checkIn: arrival, checkOut: departure, guests: party, ...(addOns ? { addOns } : {}) }, language, addOns ? "direct" : paymentMode);
+      const reservation = order?.status === "pending" ? order : await createReservation({ listingId: listing.id, checkIn: arrival, checkOut: departure, guests: party }, language, "escrow");
       setOrder(reservation);
       setPhase("progress");
     } catch (cause) {
@@ -124,22 +107,17 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
                     </div>
                   </section>
 
-                  <AddOnsPicker selected={addOnIds} onToggle={toggleAddOn} airportTimes={airportTimes} onAirportTimes={setAirportTimes} disabled={Boolean(order)} />
-                  {addOns === "invalid" ? <p className="-mt-4 text-sm text-muted-foreground">{text("선택한 공항 이동 시간을 입력하면 결제할 수 있어요.", "Enter a time for each selected airport transfer to continue.")}</p> : null}
-
-                  {escrowAvailable && addOnIds.length === 0 ? (
-                    <section className="grid gap-3" aria-labelledby="settlement-title">
-                      <h2 id="settlement-title" className="text-xl font-bold">{text("결제 정산 방식", "Payment settlement")}</h2>
-                      <div role="radiogroup" aria-labelledby="settlement-title" className="grid gap-3">
-                        <MethodOption selected={paymentMode === "direct"} onSelect={() => setPaymentMode("direct")} disabled={Boolean(order)}
-                          icon={<Wallet className="size-5" aria-hidden="true" />} title={text("즉시 결제", "Pay directly")}
-                          detail={text("USDC를 숙소 수령 지갑으로 바로 보내요.", "Send USDC directly to the stay’s receiving wallet.")} />
-                        <MethodOption selected={paymentMode === "escrow"} onSelect={() => setPaymentMode("escrow")} disabled={Boolean(order)}
-                          icon={<Lock className="size-5" aria-hidden="true" />} title={text("단디 커버 에스크로", "Dandi Cover escrow")}
-                          detail={text("체크인을 확인할 때까지 결제금을 예약 금고에 보관해요.", "Hold your payment in the booking vault until check-in is confirmed.")} />
+                  <section className="grid gap-3" aria-labelledby="settlement-title">
+                    <h2 id="settlement-title" className="text-xl font-bold">{text("결제 보관 방식", "Payment protection")}</h2>
+                    <div className="flex items-center gap-3 border border-primary bg-card p-4 shadow-[inset_0_0_0_1px_var(--primary)]">
+                      <span className="grid size-10 shrink-0 place-items-center bg-secondary text-primary"><Lock className="size-5" aria-hidden="true" /></span>
+                      <div className="grid gap-1">
+                        <span className="font-semibold">{text("단디트립 예약 에스크로", "Dandi Trip booking escrow")}</span>
+                        <span className="text-sm text-muted-foreground">{text("숙박비를 체크인 확인 전까지 예약 전용 금고에 보관해요.", "Your stay payment is held in a booking vault until check-in is confirmed.")}</span>
                       </div>
-                    </section>
-                  ) : null}
+                    </div>
+                    {!escrowAvailable ? <p role="status" className="text-sm text-destructive">{text("에스크로 프로그램을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.", "Escrow is unavailable. Please try again shortly.")}</p> : null}
+                  </section>
 
                   <section className="grid gap-3" aria-labelledby="method-title">
                     <h2 id="method-title" className="text-xl font-bold">{text("결제 수단", "Pay with")}</h2>
@@ -150,7 +128,7 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
                     <h2 id="policy-title" className="text-xl font-bold">{text("결제 전에 확인해 주세요", "Before you pay")}</h2>
                     <ul className="grid gap-2 text-sm leading-relaxed text-muted-foreground">
                       <li className="flex gap-2"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />{text("Solana Devnet 테스트 결제예요. 실제 돈은 나가지 않아요.", "This is a Solana Devnet test payment. No real money moves.")}</li>
-                      <li className="flex gap-2"><Clock3 className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />{text("결제가 블록체인에서 최종 확정되면 예약이 바로 확정돼요.", "Your booking is confirmed as soon as the payment is final on Solana.")}</li>
+                      <li className="flex gap-2"><Clock3 className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />{text("숙박비 입금이 블록체인에서 확정되면 예약이 확정돼요.", "Your booking is confirmed when the escrow deposit is finalized on Solana.")}</li>
                       <li className="flex gap-2"><ReceiptText className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />{text("예약 기록과 영수증은 이 브라우저의 '내 예약'에 저장돼요.", "Your booking and receipt are saved under My bookings in this browser.")}</li>
                     </ul>
                   </section>
@@ -159,15 +137,15 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
                     {nights > DUSD_MAX_NIGHTS ? <p role="alert" className="text-sm text-destructive">{text(`한 번에 최대 ${DUSD_MAX_NIGHTS}박을 예약할 수 있어요.`, `You can book up to ${DUSD_MAX_NIGHTS} nights at a time.`)}</p> : null}
                     {error ? <p role="alert" className="flex items-start gap-2 border border-destructive/40 bg-destructive/5 p-3 text-sm font-semibold text-destructive"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> {errorText(error, text)}</p> : null}
                     <p className="text-xs leading-relaxed text-muted-foreground">{text("아래 버튼을 누르면 위 내용과 숙소 이용 안내에 동의하는 것으로 봐요.", "By selecting the button below, you agree to the notes above and the house guide.")}</p>
-                    <Button size="lg" variant="highlight" className="booking-cta h-14 w-full text-base md:w-auto md:justify-self-start md:px-10" disabled={!ready} onClick={() => { void confirmAndPay(); }}>
-                      <Lock aria-hidden="true" /> {text(`확인 및 결제 · ${won(totalKrw)} (${amount(total)})`, `Confirm and pay · ${won(totalKrw)} (${amount(total)})`)}
+                    <Button size="lg" variant="highlight" className="booking-cta h-14 w-full text-base md:w-auto md:justify-self-start md:px-10" disabled={!ready || !escrowAvailable} onClick={() => { void confirmAndPay(); }}>
+                      <Lock aria-hidden="true" /> {text(`에스크로 결제 · ${won(stayKrw)} (${amount(total)})`, `Pay into escrow · ${won(stayKrw)} (${amount(total)})`)}
                     </Button>
                   </div>
                 </>
               )}
             </div>
             <aside className="md:order-2 md:sticky md:top-20 md:self-start" aria-label={text("예약 요약", "Booking summary")}>
-              <SummaryCard listing={listing} checkIn={arrival} checkOut={departure} guests={party} addOns={addOnIds} />
+              <SummaryCard listing={listing} checkIn={arrival} checkOut={departure} guests={party} addOns={[]} />
             </aside>
           </div>
         )}
