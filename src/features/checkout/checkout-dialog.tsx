@@ -41,7 +41,7 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
   const stayKrw = listing.krw * nights;
   const totalKrw = stayKrw + addOnKrw(addOnIds);
   const total = checkoutUnits(stayKrw, addOnKrw(addOnIds)).total / DUSD_UNITS;
-  const [method, setMethod] = useState<PayMethod>("wallet");
+  const [method, setMethod] = useState<PayMethod>("qr");
   const [paymentMode, setPaymentMode] = useState<"direct" | "escrow">("direct");
   const [escrowAvailable, setEscrowAvailable] = useState(false);
   const [phase, setPhase] = useState<"review" | "creating" | "progress">("review");
@@ -167,7 +167,7 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
                     <Button size="lg" variant="highlight" className="booking-cta h-14 w-full text-base md:w-auto md:justify-self-start md:px-10" disabled={!ready} onClick={() => { void confirmAndPay(); }}>
                       <Lock aria-hidden="true" /> {text(`확인 및 결제 · ${won(totalKrw)} (${amount(total)})`, `Confirm and pay · ${won(totalKrw)} (${amount(total)})`)}
                     </Button>
-                    {method === "wallet" && !choice.activeWallet ? <p className="text-sm text-muted-foreground">{text("결제하려면 위에서 지갑을 연결해 주세요.", "Connect a wallet above to pay.")}</p> : null}
+                    {method === "wallet" && !choice.activeWallet ? <p className="text-sm text-muted-foreground">{text("결제하려면 위에서 지갑을 연결하거나 Solana Pay QR을 선택해 주세요.", "Connect a wallet above or choose Solana Pay QR to pay.")}</p> : null}
                   </div>
                 </>
               )}
