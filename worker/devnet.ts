@@ -118,7 +118,14 @@ export async function connectDevnet(env: Env) {
       disableRetryOnRateLimit: true,
       fetch: (input, init) => globalThis.fetch(input, { ...init, signal: AbortSignal.timeout(8_000) }),
     });
-    const genesis = await connection.getGenesisHash();
+    let genesis: string;
+    try {
+      genesis = await connection.getGenesisHash();
+    } catch (error) {
+      const message = error instanceof Error ? error.message.replace(/https?:\/\/[^\s]+/g, "[rpc endpoint]").slice(0, 300) : "unknown error";
+      console.error("Devnet RPC request failed", { host: url.hostname, message });
+      throw error;
+    }
     if (genesis !== "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG") throw new Error("unexpected_cluster");
     return connection;
   });
