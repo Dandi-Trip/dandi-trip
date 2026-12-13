@@ -11,15 +11,20 @@ const TARGET = {
 };
 
 async function main() {
-  const apply = process.argv.slice(2).includes("--apply");
-  if (process.argv.slice(2).some((arg) => arg !== "--apply")) throw new Error("Only --apply is supported");
+  const args = process.argv.slice(2);
+  const apply = args.includes("--apply") || args.includes("--apply-name-symbol");
+  if (args.some((arg) => !["--apply", "--apply-name-symbol"].includes(arg)) || args.length > 1) {
+    throw new Error("Use --apply-name-symbol or --apply");
+  }
+  const fields = args.includes("--apply-name-symbol") ? ["name", "symbol"] : ["name", "symbol", "uri"];
   const connection = new Connection("https://api.devnet.solana.com", "confirmed");
   if (await connection.getGenesisHash() !== DEVNET_GENESIS) throw new Error("RPC is not Solana Devnet");
   const current = await getTokenMetadata(connection, MINT, "confirmed", TOKEN_2022_PROGRAM_ID);
   if (!current?.updateAuthority) throw new Error("Mint metadata has no update authority");
   console.log(JSON.stringify({ mint: MINT.toBase58(), current: {
     name: current.name, symbol: current.symbol, uri: current.uri,
-  }, target: TARGET, updateAuthority: current.updateAuthority.toBase58(), apply }, null, 2));
+  }, target: Object.fromEntries(fields.map((field) => [field, TARGET[field]])),
+  updateAuthority: current.updateAuthority.toBase58(), apply }, null, 2));
   if (!apply) return;
 
   const keypairPath = process.env.DANDI_MINT_AUTHORITY_KEYPAIR;
@@ -33,7 +38,8 @@ async function main() {
     throw new Error("The fee payer is not the configured Faucet sponsor");
   }
 
-  for (const [field, value] of Object.entries(TARGET)) {
+  for (const field of fields) {
+    const value = TARGET[field];
     if (current[field] === value) continue;
     const signature = await tokenMetadataUpdateField(
       connection, feePayer, MINT, signer, field, value, [], { commitment: "confirmed" }, TOKEN_2022_PROGRAM_ID,
@@ -41,7 +47,7 @@ async function main() {
     console.log(`${field} updated: ${signature}`);
   }
   const updated = await getTokenMetadata(connection, MINT, "confirmed", TOKEN_2022_PROGRAM_ID);
-  if (Object.entries(TARGET).some(([field, value]) => updated?.[field] !== value)) {
+  if (fields.some((field) => updated?.[field] !== TARGET[field])) {
     throw new Error("Metadata verification did not match the requested values");
   }
   console.log("Metadata verified");
