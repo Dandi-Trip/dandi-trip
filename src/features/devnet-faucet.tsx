@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "./language";
 import { explorerTxUrl, recentDevnetBlockhash, sendSignedDevnetTransaction } from "./solana";
+import { checkWalletAddress, walletAddress } from "./wallet-address";
 import { WalletMenu } from "./wallet-menu";
 import { useDevnetWallet } from "./wallet-session";
 
@@ -43,11 +44,6 @@ function FaucetClaimQr() {
       : <p role="status" className="text-sm">{failed ? text("아래 링크로 받을 수 있어요.", "You can use the link below.") : text("QR 준비 중…", "Preparing QR…")}</p>}
     {link && <Button asChild variant="outline" size="sm"><a href={link}>{text("받기 링크 열기", "Open claim link")}</a></Button>}
   </section>;
-}
-
-function walletAddress(value: string) {
-  const candidate = value.trim().replace(/^solana:/i, "").split("?", 1)[0];
-  return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(candidate) ? candidate : null;
 }
 
 function decodeWallet(image: CanvasImageSource, width: number, height: number, canvas: HTMLCanvasElement, decode: DecodeQr) {
@@ -196,16 +192,31 @@ function FaucetForm() {
     }
   }
 
+  function addressError(problem: string) {
+    if (problem === "empty") return text("받을 지갑 주소를 입력해 주세요.", "Enter the receiving wallet address.");
+    if (problem === "not_wallet" || problem === "address_not_wallet") {
+      return text("토큰 계정이나 프로그램 주소는 받을 수 없어요. 지갑 앱의 '받기' 화면에 나오는 지갑 주소를 넣어 주세요.",
+        "Token-account and program addresses can't receive tokens here. Use the wallet address from your wallet's Receive screen.");
+    }
+    if (problem === "reserved_address") {
+      return text("단디트립 운영용 지갑(정산·수수료 대납·토큰 발행) 주소예요. 다른 개인 지갑 주소를 넣어 주세요.",
+        "That is a Dandi Trip operating wallet (settlement, fee payer or token mint). Use a different personal wallet.");
+    }
+    return text("Solana 지갑 주소 형식이 아니에요. 주소 전체(32~44자)를 다시 복사해 붙여넣어 주세요.",
+      "That isn't a Solana wallet address. Copy the full address (32–44 characters) and paste it again.");
+  }
+
   async function claim(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setReceipt(undefined);
-    const recipient = walletAddress(address);
-    if (!recipient) {
-      setError(text("올바른 Solana 지갑 주소를 입력해 주세요.", "Enter a valid Solana wallet address."));
+    const checked = checkWalletAddress(address);
+    if (!checked.ok) {
+      setError(addressError(checked.problem));
       inputRef.current?.focus();
       return;
     }
+    const recipient = checked.address;
     setBusy(true);
     setScanning(false);
     try {
@@ -218,7 +229,7 @@ function FaucetForm() {
       if (response.status === 429) {
         setError(text("Faucet 요청 한도에 도달했어요. 나중에 다시 시도해 주세요.", "The faucet request limit was reached. Try again later."));
       } else if (response.status === 400) {
-        setError(text("올바른 Solana 지갑 주소를 입력해 주세요.", "Enter a valid Solana wallet address."));
+        setError(addressError(typeof result?.error === "string" ? result.error : "invalid_address"));
         inputRef.current?.focus();
       } else if (response.ok && typeof result?.signature === "string" && (typeof result.amount === "number" || typeof result.amount === "string")) {
         if (typeof result.transaction === "string") await sendSignedDevnetTransaction(result.transaction);
@@ -236,7 +247,7 @@ function FaucetForm() {
   return <form className="grid gap-4" onSubmit={claim} noValidate>
     <div className="grid gap-1.5">
       <label htmlFor="faucet-address" className="text-sm font-semibold">{text("받을 지갑 주소", "Recipient wallet address")}</label>
-      <Input ref={inputRef} id="faucet-address" name="address" value={address} autoComplete="off" spellCheck={false} autoCapitalize="off" disabled={busy} aria-invalid={Boolean(error && !walletAddress(address))} onChange={(event) => selectAddress(event.target.value)} />
+      <Input ref={inputRef} id="faucet-address" name="address" value={address ?? ""} autoComplete="off" spellCheck={false} autoCapitalize="off" disabled={busy} aria-invalid={Boolean(error && !checkWalletAddress(address).ok)} onChange={(event) => selectAddress(event.target.value)} />
     </div>
     <div className="flex flex-wrap gap-2">
       {connectedAddress ? <Button variant="outline" size="sm" disabled={busy} onClick={() => selectAddress(connectedAddress)}><Wallet />{text("연결된 지갑 사용", "Use connected wallet")}</Button>

@@ -1,9 +1,10 @@
 import type { DurableObjectState, Env } from "./bindings";
+import { PublicKey } from "@solana/web3.js";
 import { buildFaucetTransfer, connectDevnet, parsePublicKey, relayedBlockhash, type DevnetSettings } from "./devnet";
 import { fail, json, readJson } from "./http";
 
-export const FAUCET_AMOUNT = 25;
-const FAUCET_DAILY_TOTAL = 500;
+export const FAUCET_AMOUNT = 1000;
+const FAUCET_DAILY_TOTAL = 20_000; // 20 claims a day
 const FAUCET_WALLET_DAILY_LIMIT = 1;
 const FAUCET_CLAIM_LEASE_MS = 30_000;
 
@@ -19,9 +20,13 @@ type FaucetClaim = {
 export async function claimFaucet(request: Request, settings: DevnetSettings, storage: DurableObjectState["storage"], env: Env) {
   const body = await readJson(request);
   if (!body) return fail("invalid_json", 400);
-  const recipient = parsePublicKey(body.address);
+  const recipient = parsePublicKey(body.address, false);
   if (!recipient) return fail("invalid_address", 400);
-  if (recipient.equals(settings.signer.publicKey) || recipient.equals(settings.recipient)) return fail("invalid_address", 400);
+  // Token accounts and program-derived addresses are off-curve: tokens sent to them can't be used by a wallet.
+  if (!PublicKey.isOnCurve(recipient.toBytes())) return fail("address_not_wallet", 400);
+  if ([settings.signer.publicKey, settings.recipient, settings.mint].some((key) => recipient.equals(key))) {
+    return fail("reserved_address", 400);
+  }
   const date = new Date().toISOString().slice(0, 10);
   const walletKey = `faucet:${date}:${recipient.toBase58()}`;
   const totalKey = `faucet-total:${date}`;
