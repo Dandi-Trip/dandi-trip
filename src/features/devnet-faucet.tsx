@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "./language";
-import { explorerTxUrl, recentDevnetBlockhash, sendSignedDevnetTransaction } from "./solana";
+import { explorerTxUrl, recentDevnetBlockhash, devnetSignatureStatus, sendSignedDevnetTransaction } from "./solana";
 import { checkWalletAddress, walletAddress } from "./wallet-address";
 import { WalletMenu } from "./wallet-menu";
 import { useDevnetWallet } from "./wallet-session";
@@ -219,26 +219,43 @@ function FaucetForm() {
     const recipient = checked.address;
     setBusy(true);
     setScanning(false);
-    try {
+    const request = async (extra: Record<string, string> = {}) => {
       const response = await fetch("/api/devnet/faucet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ address: recipient, ...(await recentDevnetBlockhash()) }),
+        body: JSON.stringify({ address: recipient, ...extra, ...(await recentDevnetBlockhash()) }),
       });
-      const result = await response.json().catch(() => null);
+      return { response, result: await response.json().catch(() => null) };
+    };
+    try {
+      let { response, result } = await request();
+      // A claim signed earlier today may never have landed (for example when the faucet ran low).
+      // If Devnet has no record of it, ask the faucet once for a fresh transaction.
+      if (response.ok && typeof result?.signature === "string" && typeof result.transaction === "string") {
+        try {
+          await sendSignedDevnetTransaction(result.transaction);
+        } catch (error) {
+          if (await devnetSignatureStatus(result.signature) !== "missing") throw error;
+          ({ response, result } = await request({ retry: result.signature }));
+          if (response.ok && typeof result?.transaction === "string") await sendSignedDevnetTransaction(result.transaction);
+        }
+      }
       if (response.status === 429) {
         setError(text("Faucet 요청 한도에 도달했어요. 나중에 다시 시도해 주세요.", "The faucet request limit was reached. Try again later."));
       } else if (response.status === 400) {
         setError(addressError(typeof result?.error === "string" ? result.error : "invalid_address"));
         inputRef.current?.focus();
       } else if (response.ok && typeof result?.signature === "string" && (typeof result.amount === "number" || typeof result.amount === "string")) {
-        if (typeof result.transaction === "string") await sendSignedDevnetTransaction(result.transaction);
         setReceipt({ signature: result.signature, amount: result.amount });
       } else {
         throw new Error("faucet unavailable");
       }
-    } catch {
-      setError(text("지금은 Devnet 토큰을 보낼 수 없어요. 잠시 후 다시 시도해 주세요.", "Devnet tokens are unavailable right now. Try again later."));
+    } catch (error) {
+      // Token-2022 error 0x1 is "insufficient funds": the faucet wallet itself is running low.
+      const empty = error instanceof Error && /custom program error: 0x1\b|insufficient (funds|lamports)|no record of a prior credit/i.test(error.message);
+      setError(empty
+        ? text("Faucet에 남은 DUSD가 부족해요. 운영자가 채운 뒤 다시 시도해 주세요.", "The faucet is running low on DUSD. Try again after the operator refills it.")
+        : text("지금은 Devnet 토큰을 보낼 수 없어요. 잠시 후 다시 시도해 주세요.", "Devnet tokens are unavailable right now. Try again later."));
     } finally {
       setBusy(false);
     }
