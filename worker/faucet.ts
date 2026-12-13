@@ -4,7 +4,7 @@ import { buildFaucetTransfer, connectDevnet, parsePublicKey, relayedBlockhash, t
 import { fail, json, readJson } from "./http";
 
 export const FAUCET_AMOUNT = 1_000;
-const FAUCET_DAILY_TOTAL = 20_000; // Maximum 20 fresh claims per UTC day at 1,000 USDC each.
+const FAUCET_DAILY_TOTAL = 100_000; // Maximum 100 fresh claims per UTC day at 1,000 USDC each.
 // A claim whose transaction never landed may be re-signed this many times. Each re-sign counts against the daily total.
 const FAUCET_RETRY_LIMIT = 3;
 const FAUCET_CLAIM_LEASE_MS = 30_000;
