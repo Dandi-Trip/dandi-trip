@@ -99,6 +99,8 @@ function parseBlockhash(value: Record<string, unknown> | undefined): Blockhash |
 }
 
 export async function connectDevnet(env: Env) {
+  // Reject malformed overrides; fallbacks are only for valid but unreachable endpoints.
+  if (env.DANDI_DEVNET_RPC_URL) new URL(env.DANDI_DEVNET_RPC_URL);
   // Validate every fallback against the Devnet genesis hash before using it.
   const endpoints = env.DANDI_DEVNET_DEBUG === "true" && env.DANDI_DEVNET_RPC_URL
     ? [env.DANDI_DEVNET_RPC_URL]
