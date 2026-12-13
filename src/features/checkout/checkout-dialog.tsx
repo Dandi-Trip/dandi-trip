@@ -16,7 +16,7 @@ import { amount, dateRange, errorText, guestCount, nextDay, nightsBetween, night
 import { PaymentProgress, ProgressSteps } from "./payment-progress";
 import { SummaryCard } from "./price";
 import { ReceiptView } from "./receipt";
-import { MethodOption, PaymentMethods, type PayMethod, useWalletChoice } from "./wallet-choice";
+import { MethodOption, PaymentMethods } from "./wallet-choice";
 
 type CheckoutProps = {
   listing: Listing;
@@ -34,21 +34,19 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
   const departure = checkOut && checkOut > arrival ? checkOut : nextDay(arrival);
   const party = Math.max(1, Math.min(listing.guests, guests));
   const nights = nightsBetween(arrival, departure);
-  const choice = useWalletChoice();
   const [addOnIds, setAddOnIds] = useState<AddOnId[]>(["pickup"]);
   const [pickup, setPickup] = useState<PickupDetails>({ flight: "", arrival: "", party, bags: party });
   const addOns = parseAddOns({ ids: addOnIds, ...(addOnIds.includes("pickup") ? { pickup } : {}) }, listing.guests);
   const stayKrw = listing.krw * nights;
   const totalKrw = stayKrw + addOnKrw(addOnIds);
   const total = checkoutUnits(stayKrw, addOnKrw(addOnIds)).total / DUSD_UNITS;
-  const [method, setMethod] = useState<PayMethod>("qr");
   const [paymentMode, setPaymentMode] = useState<"direct" | "escrow">("direct");
   const [escrowAvailable, setEscrowAvailable] = useState(false);
   const [phase, setPhase] = useState<"review" | "creating" | "progress">("review");
   const [error, setError] = useState<unknown>();
   const [order, setOrder] = useState<Reservation>();
   const sending = useRef(false);
-  const ready = nights > 0 && nights <= DUSD_MAX_NIGHTS && addOns !== "invalid" && (method === "qr" || Boolean(choice.activeWallet && choice.account));
+  const ready = nights > 0 && nights <= DUSD_MAX_NIGHTS && addOns !== "invalid";
 
   function toggleAddOn(id: AddOnId) {
     setAddOnIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
@@ -71,10 +69,6 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
     if (sending.current) return;
     if (addOns === "invalid") {
       setError(new CheckoutError("픽업 정보를 확인해 주세요. 항공편 번호와 도착 시간이 필요해요.", "Check the pickup details. A flight number and arrival time are required."));
-      return;
-    }
-    if (method === "wallet" && !(choice.activeWallet && choice.account)) {
-      setError(new CheckoutError("결제할 지갑을 먼저 연결해 주세요.", "Connect a wallet to pay first."));
       return;
     }
     sending.current = true;
@@ -109,7 +103,7 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
           <div className="mx-auto grid max-w-5xl gap-8 px-4 py-6 sm:px-6 md:grid-cols-[minmax(0,1fr)_22rem] md:gap-12 md:py-10">
             <div className="grid content-start gap-8 md:order-1">
               {phase === "progress" && order ? (
-                <PaymentProgress order={order} method={method} choice={choice} onUpdate={updateOrder} onBack={() => setPhase("review")} />
+                <PaymentProgress order={order} onUpdate={updateOrder} onBack={() => setPhase("review")} />
               ) : phase === "creating" ? (
                 <section className="grid gap-6" aria-live="polite">
                   <h2 className="text-2xl font-bold tracking-tight">{text("예약을 확정하고 있어요", "Confirming your booking")}</h2>
@@ -148,7 +142,7 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
 
                   <section className="grid gap-3" aria-labelledby="method-title">
                     <h2 id="method-title" className="text-xl font-bold">{text("결제 수단", "Pay with")}</h2>
-                    <PaymentMethods method={method} onChange={setMethod} choice={choice} />
+                    <PaymentMethods />
                   </section>
 
                   <section className="grid gap-3" aria-labelledby="policy-title">

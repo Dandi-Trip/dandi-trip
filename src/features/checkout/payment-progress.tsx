@@ -1,28 +1,15 @@
 "use client";
 
-// Payment progress after a booking is created: wallet approval or Solana Pay QR, then on-chain confirmation.
+// Payment progress after a booking is created: Solana Pay QR, then on-chain confirmation.
 import { ArrowLeft, Check, CircleAlert, ExternalLink, LoaderCircle } from "lucide-react";
 import Image from "next/image";
 import QRCode from "qrcode";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  getSavedSignature,
-  isPaymentUncertain,
-  markPaymentUncertain,
-  observePayment,
-  payOnce,
-  prepareWalletPayment,
-  ReservationError,
-  saveSignature,
-  type Reservation,
-} from "@/features/checkout-service";
+import type { Reservation } from "@/features/checkout-service";
 import { useLanguage } from "@/features/language";
 import { explorerTxUrl, recentDevnetBlockhash } from "@/features/solana";
-import { sendWalletPayment, WalletSubmissionUncertain } from "@/features/wallet";
-import { errorText } from "./format";
 import { issueText, usePaymentConfirmation } from "./use-payment-confirmation";
-import type { PayMethod, WalletChoice } from "./wallet-choice";
 
 export type Stage = "hold" | "approve" | "chain" | "done";
 
@@ -99,79 +86,23 @@ function QrPayment({ order }: { order: Reservation }) {
   );
 }
 
-export function PaymentProgress({ order, method, choice, onUpdate, onBack }: {
+export function PaymentProgress({ order, onUpdate, onBack }: {
   order: Reservation;
-  method: PayMethod;
-  choice: WalletChoice;
   onUpdate: (order: Reservation) => void;
   onBack: () => void;
 }) {
   const { language, text } = useLanguage();
   const confirmation = usePaymentConfirmation(order, language, onUpdate);
-  const [step, setStep] = useState<"preparing" | "authorizing">();
-  const [error, setError] = useState<unknown>();
-  const [signature, setSignature] = useState(() => getSavedSignature(order.id));
-  const [uncertain, setUncertain] = useState(() => isPaymentUncertain(order.id));
-  const [sentAt, setSentAt] = useState<number>();
   const [now, setNow] = useState(() => Date.now());
-  const started = useRef(false);
-  const busy = useRef(false);
-  const sent = Boolean(signature || uncertain || order.paymentObserved);
-  const checkNow = confirmation.checkNow;
-
-  useEffect(() => observePayment(() => {
-    setSignature(getSavedSignature(order.id));
-    setUncertain(isPaymentUncertain(order.id));
-  }), [order.id]);
+  const sent = Boolean(order.paymentObserved || order.signature);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1_000);
     return () => window.clearInterval(timer);
   }, []);
 
-  const pay = useCallback(async () => {
-    const { activeWallet, account } = choice;
-    if (busy.current || !activeWallet || !account) return;
-    busy.current = true;
-    setError(undefined);
-    setStep("preparing");
-    try {
-      await payOnce(order.id, async () => {
-        if (getSavedSignature(order.id) || isPaymentUncertain(order.id)) return;
-        const transaction = await prepareWalletPayment(order.id, account.address, language);
-        setStep("authorizing");
-        try {
-          const result = await sendWalletPayment(activeWallet, account, transaction, order.sponsored.feePayer);
-          saveSignature(order.id, result);
-        } catch (cause) {
-          if (cause instanceof WalletSubmissionUncertain) {
-            if (cause.signature) saveSignature(order.id, cause.signature);
-            else markPaymentUncertain(order.id);
-            return;
-          }
-          throw cause;
-        }
-      });
-      setSentAt(Date.now());
-      checkNow();
-    } catch (cause) {
-      if (cause instanceof ReservationError && (cause.status === 409 || cause.status === 410)) checkNow();
-      setError(cause);
-    } finally {
-      busy.current = false;
-      setStep(undefined);
-    }
-  }, [choice, order.id, order.sponsored.feePayer, language, checkNow]);
-
-  useEffect(() => {
-    if (started.current || method !== "wallet" || sent || order.status !== "pending") return;
-    started.current = true;
-    void pay();
-  }, [method, sent, order.status, pay]);
-
   const remaining = Math.max(0, Date.parse(order.expiresAt) - now);
   const clock = `${Math.floor(remaining / 60_000)}:${String(Math.floor(remaining / 1_000) % 60).padStart(2, "0")}`;
-  const elapsed = sentAt ? Math.round((now - sentAt) / 1_000) : undefined;
   const stage: Stage = order.status === "confirmed" ? "done" : sent ? "chain" : "approve";
 
   let detail: string;
@@ -180,19 +111,13 @@ export function PaymentProgress({ order, method, choice, onUpdate, onBack }: {
   } else if (stage === "chain") {
     detail = order.paymentObserved
       ? text("블록체인에 기록됐어요. 최종 확정을 기다리고 있어요.", "Recorded on Solana. Waiting for final confirmation.")
-      : text(`거래를 보냈어요. Solana에서 확인하고 있어요${elapsed !== undefined ? ` · ${elapsed}초` : ""}`, `Payment sent. Checking it on Solana${elapsed !== undefined ? ` · ${elapsed}s` : ""}`);
+      : text("거래를 보냈어요. Solana에서 확인하고 있어요.", "Payment sent. Checking it on Solana.");
     if (confirmation.issue) detail += ` ${issueText(confirmation.issue, text)}`;
-  } else if (method === "qr") {
-    detail = text(`휴대폰 지갑으로 QR을 스캔하고 승인해 주세요 · ${clock} 남음`, `Scan the QR with your phone wallet and approve · ${clock} left`);
-  } else if (step === "authorizing") {
-    detail = text(`${choice.activeWallet?.name ?? "지갑"} 창에서 결제를 승인해 주세요`, `Approve the payment in ${choice.activeWallet?.name ?? "your wallet"}`);
-  } else if (step === "preparing") {
-    detail = text("가스비 대납 거래를 준비하고 있어요", "Preparing your sponsored transaction");
   } else {
-    detail = text(`결제를 기다리고 있어요 · ${clock} 남음`, `Waiting for payment · ${clock} left`);
+    detail = text(`휴대폰 지갑으로 QR을 스캔하고 승인해 주세요 · ${clock} 남음`, `Scan the QR with your phone wallet and approve · ${clock} left`);
   }
 
-  const failed = Boolean(error) || order.status === "expired";
+  const failed = order.status === "expired";
 
   return (
     <section className="grid gap-6" aria-labelledby="progress-title">
@@ -201,19 +126,10 @@ export function PaymentProgress({ order, method, choice, onUpdate, onBack }: {
         <p className="text-sm text-muted-foreground">{text("이 창을 닫아도 '내 예약'에서 이어서 확인할 수 있어요.", "You can close this and pick up again from My bookings.")}</p>
       </div>
       <ProgressSteps stage={stage} detail={detail} failed={failed} />
-      {method === "qr" && stage === "approve" && order.status === "pending" ? <QrPayment order={order} /> : null}
-      {error ? (
-        <div role="alert" className="grid gap-3 border border-destructive/40 bg-destructive/5 p-4">
-          <p className="flex items-start gap-2 text-sm font-semibold text-destructive"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> {errorText(error, text)}</p>
-          <div className="flex flex-wrap gap-2">
-            {!sent && order.status === "pending" ? <Button size="sm" onClick={() => { void pay(); }}>{text("다시 시도", "Try again")}</Button> : null}
-            <Button size="sm" variant="outline" onClick={onBack}><ArrowLeft aria-hidden="true" /> {text("결제 수단 바꾸기", "Change payment method")}</Button>
-          </div>
-        </div>
-      ) : null}
+      {stage === "approve" && order.status === "pending" ? <QrPayment order={order} /> : null}
       {order.status === "expired" ? <Button variant="outline" onClick={onBack}><ArrowLeft aria-hidden="true" /> {text("처음으로", "Start over")}</Button> : null}
-      {signature ? (
-        <a className="inline-flex items-center gap-2 justify-self-start text-sm font-semibold text-primary underline underline-offset-4" href={explorerTxUrl(signature)} target="_blank" rel="noreferrer">
+      {order.signature ? (
+        <a className="inline-flex items-center gap-2 justify-self-start text-sm font-semibold text-primary underline underline-offset-4" href={explorerTxUrl(order.signature)} target="_blank" rel="noreferrer">
           {text("Solana Explorer에서 거래 보기", "View transaction on Solana Explorer")} <ExternalLink className="size-3" aria-hidden="true" />
         </a>
       ) : null}
