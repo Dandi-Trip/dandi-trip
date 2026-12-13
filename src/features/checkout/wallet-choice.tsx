@@ -99,17 +99,17 @@ export function MethodOption({ selected, onSelect, icon, title, detail, children
   );
 }
 
-export function PaymentMethods({ method, onChange, choice }: { method: PayMethod; onChange: (method: PayMethod) => void; choice: WalletChoice }) {
+// Payment is Solana Pay QR only: one card, nothing to choose or connect.
+export function PaymentMethods(_props: { method: PayMethod; onChange: (method: PayMethod) => void; choice: WalletChoice }) {
   const { text } = useLanguage();
 
   return (
-    <div role="radiogroup" aria-labelledby="method-title" className="grid gap-3">
-      <MethodOption selected={method === "qr"} onSelect={() => onChange("qr")} icon={<Smartphone className="size-5" aria-hidden="true" />}
-        title="Solana Pay QR" detail={text("휴대폰 지갑으로 QR을 찍고 승인 · 가스비 없이 결제", "Scan with your phone wallet and approve · no gas fee")} />
-      <MethodOption selected={method === "wallet"} onSelect={() => onChange("wallet")} icon={<Wallet className="size-5" aria-hidden="true" />}
-        title={text("PC 지갑 확장", "Desktop wallet extension")} detail={text("휴대폰이 없을 때 · Phantom 등 브라우저 확장으로 같은 Solana Pay 결제", "No phone handy · the same Solana Pay payment from a browser extension")}>
-        <WalletChooser choice={choice} disabled={false} />
-      </MethodOption>
+    <div className="flex items-center gap-3 border border-primary bg-card p-4 shadow-[inset_0_0_0_1px_var(--primary)]">
+      <span className="grid size-10 shrink-0 place-items-center bg-secondary text-primary"><Smartphone className="size-5" aria-hidden="true" /></span>
+      <span className="grid gap-0.5">
+        <span className="font-semibold">Solana Pay QR</span>
+        <span className="text-sm text-muted-foreground">{text("다음 화면의 QR을 휴대폰 지갑으로 찍고 승인 · 가스비 없이 결제", "Scan the next screen's QR with your phone wallet and approve · no gas fee")}</span>
+      </span>
     </div>
   );
 }

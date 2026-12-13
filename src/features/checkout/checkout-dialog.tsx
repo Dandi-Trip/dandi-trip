@@ -167,7 +167,6 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
                     <Button size="lg" variant="highlight" className="booking-cta h-14 w-full text-base md:w-auto md:justify-self-start md:px-10" disabled={!ready} onClick={() => { void confirmAndPay(); }}>
                       <Lock aria-hidden="true" /> {text(`확인 및 결제 · ${won(totalKrw)} (${amount(total)})`, `Confirm and pay · ${won(totalKrw)} (${amount(total)})`)}
                     </Button>
-                    {method === "wallet" && !choice.activeWallet ? <p className="text-sm text-muted-foreground">{text("결제하려면 위에서 지갑을 연결하거나 Solana Pay QR을 선택해 주세요.", "Connect a wallet above or choose Solana Pay QR to pay.")}</p> : null}
                   </div>
                 </>
               )}

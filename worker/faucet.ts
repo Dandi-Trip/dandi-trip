@@ -1,6 +1,6 @@
 import type { DurableObjectState, Env } from "./bindings";
 import { PublicKey } from "@solana/web3.js";
-import { buildFaucetTransfer, connectDevnet, parsePublicKey, relayedBlockhash, type DevnetSettings } from "./devnet";
+import { buildFaucetRequest, buildFaucetTransfer, connectDevnet, parsePublicKey, relayedBlockhash, type DevnetSettings } from "./devnet";
 import { fail, json, readJson } from "./http";
 
 // Lowered from 1,000 while the faucet wallet holds less than one 1,000 DUSD claim.
@@ -147,6 +147,74 @@ export async function claimFaucet(request: Request, settings: DevnetSettings, st
         }
       });
     }
+    return fail("faucet_transaction_failed", 502);
+  }
+}
+
+const ICON = "https://danditrip.moaseoul.com/brand/dandi-trip-wordmark.webp";
+const BLOCKHASH_LIFETIME = 150;
+const FAUCET_MESSAGE = `Get ${FAUCET_AMOUNT} DUSD on Solana Devnet. Dandi Trip pays the network fee.`;
+
+type FaucetRequestClaim = { signature: string; transaction: string; lastValidBlockHeight: number; reference: string; retries: number };
+
+// Solana Pay transaction request for the faucet: GET returns the label, POST {account} returns a
+// sponsor-signed DUSD transfer to that account. One claim per wallet per UTC day, shared with
+// the address form; a claim whose blockhash expired can be re-signed up to FAUCET_RETRY_LIMIT times.
+export async function handleFaucetRequest(request: Request, referenceText: string, settings: DevnetSettings, storage: DurableObjectState["storage"], env: Env) {
+  const reference = parsePublicKey(referenceText, false);
+  if (!reference) return fail("not_found", 404);
+  if (request.method === "GET") return json({ label: "Dandi Trip DUSD Faucet", icon: ICON });
+  if (request.method !== "POST") return fail("method_not_allowed", 405);
+  const body = await readJson(request);
+  if (!body) return fail("invalid_json", 400);
+  const account = parsePublicKey(body.account);
+  if (!account) return fail("invalid_account", 400);
+  if ([settings.signer.publicKey, settings.recipient, settings.mint, settings.concierge].some((key) => key?.equals(account))) {
+    return fail("reserved_address", 400);
+  }
+  const connection = await connectDevnet(env).catch(() => undefined);
+  const recent = connection
+    ? await connection.getLatestBlockhash("confirmed").catch(() => undefined)
+    : await relayedBlockhash(storage, body);
+  if (!recent) return fail("devnet_unavailable", 503);
+
+  const date = new Date().toISOString().slice(0, 10);
+  const walletKey = `faucet:${date}:${account.toBase58()}`;
+  const totalKey = `faucet-total:${date}`;
+  const claimKey = `faucet-request:${date}:${account.toBase58()}`;
+  const decision = await storage.transaction(async (tx) => {
+    const prior = await tx.get<FaucetRequestClaim>(claimKey);
+    // The earlier transaction can still land: hand out the same one so a wallet can't claim twice.
+    if (prior && prior.lastValidBlockHeight > recent.lastValidBlockHeight - BLOCKHASH_LIFETIME) return { kind: "reuse", prior } as const;
+    const total = await tx.get<number>(totalKey) ?? 0;
+    if (total + FAUCET_AMOUNT > FAUCET_DAILY_TOTAL) return { kind: "limited" } as const;
+    if (prior) {
+      if (prior.retries >= FAUCET_RETRY_LIMIT) return { kind: "limited" } as const;
+      await tx.put(totalKey, total + FAUCET_AMOUNT);
+      return { kind: "build", retries: prior.retries + 1, wallet: false } as const;
+    }
+    const walletCount = await tx.get<number>(walletKey) ?? 0;
+    if (walletCount >= FAUCET_WALLET_DAILY_LIMIT) return { kind: "limited" } as const;
+    await tx.put(walletKey, walletCount + 1);
+    await tx.put(totalKey, total + FAUCET_AMOUNT);
+    return { kind: "build", retries: 0, wallet: true } as const;
+  });
+  if (decision.kind === "limited") return fail("faucet_daily_limit", 429);
+  if (decision.kind === "reuse") return json({ transaction: decision.prior.transaction, message: FAUCET_MESSAGE });
+
+  try {
+    const { serialized, signature } = buildFaucetRequest(settings, recent, account, FAUCET_AMOUNT, reference);
+    await storage.put(claimKey, {
+      signature, transaction: serialized, lastValidBlockHeight: recent.lastValidBlockHeight,
+      reference: reference.toBase58(), retries: decision.retries,
+    } satisfies FaucetRequestClaim);
+    return json({ transaction: serialized, message: FAUCET_MESSAGE });
+  } catch {
+    await storage.transaction(async (tx) => {
+      const total = await tx.get<number>(totalKey) ?? FAUCET_AMOUNT;
+      await tx.put(totalKey, Math.max(0, total - FAUCET_AMOUNT));
+      if (decision.wallet) await tx.put(walletKey, Math.max(0, (await tx.get<number>(walletKey) ?? 1) - 1));
+    });
     return fail("faucet_transaction_failed", 502);
   }
 }
