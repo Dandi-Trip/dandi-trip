@@ -86,9 +86,12 @@ export function ReceiptView({ order, celebrate, onDone }: { order: Reservation; 
         </div>
         <dl className="grid gap-2 border-t border-border p-4 text-sm">
           <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("결제 금액", "Amount paid")}</dt><dd className="text-right font-bold tabular-nums">{won(bookingKrw(order))} <span className="font-normal text-muted-foreground">· {amount(order.total)}</span></dd></div>
-          {order.addOns?.pickup ? (
-            <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("픽업 정보", "Pickup")}</dt>
-              <dd className="text-right">{order.addOns.pickup.flight} · {order.addOns.pickup.arrival} {text("도착", "arrival")} · {guestCount(order.addOns.pickup.party, text)} · {text(`캐리어 ${order.addOns.pickup.bags}개`, `${order.addOns.pickup.bags} suitcases`)}</dd></div>
+          {order.addOns?.airportTimes ? (
+            <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("공항 이동 시간", "Airport transfer times")}</dt>
+              <dd className="text-right">{[
+                order.addOns.airportTimes.pickupTime ? `${text("픽업", "Pickup")} ${order.addOns.airportTimes.pickupTime}` : null,
+                order.addOns.airportTimes.sendingTime ? `${text("샌딩", "Drop-off")} ${order.addOns.airportTimes.sendingTime}` : null,
+              ].filter(Boolean).join(" · ")}</dd></div>
           ) : null}
           <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("결제 방법", "Payment")}</dt><dd className="flex items-center gap-2">Solana Devnet · <Image src="/brand/usdc-token.svg" alt="" width={32} height={32} aria-hidden="true" /> USDC</dd></div>
           <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{text("네트워크 수수료", "Network fee")}</dt><dd>{text("0 · 단디트립 부담", "0 · covered by Dandi Trip")}</dd></div>
