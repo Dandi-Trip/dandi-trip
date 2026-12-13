@@ -82,6 +82,7 @@ sequenceDiagram
 | **Token-2022** | 테스트 토큰 DUSD (소수점 6자리, 토큰 안에 메타데이터), `transferChecked`로 송금 | [`worker/index.ts`](../worker/index.ts), [`src/features/browser-payment.ts`](../src/features/browser-payment.ts) |
 | **reference 키** | 송금 명령에 주문별 reference를 붙여, 브라우저가 서버 없이도 블록체인에서 결제를 찾음 | [`src/features/browser-payment.ts`](../src/features/browser-payment.ts) `findBrowserPayment` |
 | **finalized 확정 확인** | 되돌릴 수 없는 상태가 된 뒤에만 예약 확정 | [`src/features/browser-payment.ts`](../src/features/browser-payment.ts) `findBrowserPayment` |
+| **한 거래 안의 분리 송금** | 숙박비는 숙소 수령 지갑, 부가서비스(공항 픽업 등)는 컨시어지 지갑으로 같은 거래 안에서 따로 보냄. 둘 다 성공하거나 둘 다 실패 | [`worker/devnet.ts`](../worker/devnet.ts) `buildSponsoredTransfer`, [`src/features/add-ons.ts`](../src/features/add-ons.ts) |
 | **Wallet Standard** | Phantom 등 확장 지갑을 표준 방식으로 찾아 연결하고 서명 요청 | [`src/features/wallet.ts`](../src/features/wallet.ts) |
 
 ## 5. 데이터는 어디에 있나
@@ -96,7 +97,7 @@ sequenceDiagram
 
 | 장치 | 내용 | 코드 |
 |---|---|---|
-| 서버가 금액 계산 | 브라우저가 보낸 금액을 믿지 않고 공시 가격 × 박수로 계산 | [`worker/orders.ts`](../worker/orders.ts) `createOrder` |
+| 서버가 금액 계산 | 브라우저가 보낸 금액을 믿지 않고 원화 공시 가격 × 박수 + 부가서비스 가격을 시연용 고정환율(1 DUSD = 1,500원)로 계산 | [`worker/orders.ts`](../worker/orders.ts) `createOrder` |
 | 결제 계정 제한 | 대납 계정과 수령 지갑으로는 결제 거래를 만들지 않음 | [`worker/orders.ts`](../worker/orders.ts) `createPayment` |
 | 주문 선점 | 처음 결제를 요청한 지갑만 그 주문을 결제할 수 있음 | [`worker/orders.ts`](../worker/orders.ts) `createPayment` |
 | 거래 재검증 | 서버가 준 거래가 주문과 다르면 지갑에 보내지 않음 | [`src/features/browser-payment.ts`](../src/features/browser-payment.ts) `verifySponsoredTransaction` |

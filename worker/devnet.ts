@@ -58,13 +58,19 @@ function parseSigner(env: Env) {
   }
 }
 
+function parseConcierge(env: Env, reserved: PublicKey[]) {
+  const concierge = parsePublicKey(env.DANDI_DEVNET_CONCIERGE);
+  return concierge && !reserved.some((key) => key.equals(concierge)) ? concierge : undefined;
+}
+
 export function configured(env: Env) {
   const mint = parseMint(env);
   const recipient = parseRecipient(env);
   const signer = parseSigner(env);
   if (!mint || !recipient || !signer) return undefined;
   if (mint.equals(recipient) || mint.equals(signer.publicKey) || recipient.equals(signer.publicKey)) return undefined;
-  return { mint, recipient, signer };
+  const concierge = parseConcierge(env, [mint, recipient, signer.publicKey]);
+  return { mint, recipient, signer, concierge };
 }
 
 export type DevnetSettings = NonNullable<ReturnType<typeof configured>>;
@@ -114,7 +120,7 @@ export async function connectDevnet(env: Env) {
   return connection;
 }
 
-function tokenTransfer(settings: DevnetSettings, recent: Blockhash, owner: PublicKey, recipient: PublicKey, amount: number, reference?: PublicKey) {
+function transferInstructions(settings: DevnetSettings, owner: PublicKey, recipient: PublicKey, amount: number, reference?: PublicKey) {
   const { signer, mint } = settings;
   const destination = payerAta(mint, recipient);
   const createAccount = createAssociatedTokenAccountIdempotentInstruction(
@@ -124,7 +130,11 @@ function tokenTransfer(settings: DevnetSettings, recent: Blockhash, owner: Publi
     payerAta(mint, owner), mint, destination, owner, toUnits(amount), DECIMALS, [], TOKEN_2022_PROGRAM_ID,
   );
   if (reference) transfer.keys.push({ pubkey: reference, isSigner: false, isWritable: false });
-  return new Transaction({ feePayer: signer.publicKey, ...recent }).add(createAccount, transfer);
+  return [createAccount, transfer];
+}
+
+function tokenTransfer(settings: DevnetSettings, recent: Blockhash, owner: PublicKey, recipient: PublicKey, amount: number, reference?: PublicKey) {
+  return new Transaction({ feePayer: settings.signer.publicKey, ...recent }).add(...transferInstructions(settings, owner, recipient, amount, reference));
 }
 
 export function buildFaucetTransfer(settings: DevnetSettings, recent: Blockhash, recipient: PublicKey, amount: number) {
@@ -133,10 +143,17 @@ export function buildFaucetTransfer(settings: DevnetSettings, recent: Blockhash,
   return { raw: transaction.serialize(), signature: bs58.encode(transaction.signature!) };
 }
 
-type PaymentQuote = { reference: string; amount: number };
+type PaymentQuote = { reference: string; amount: number; addOns?: { amount: number } };
 
+// One transaction, two destinations: the stay amount goes to the stay recipient and the
+// add-on amount goes to the concierge wallet. Both transfers carry the order reference.
 export function buildSponsoredTransfer(settings: DevnetSettings, recent: Blockhash, buyer: PublicKey, quote: PaymentQuote) {
-  const transaction = tokenTransfer(settings, recent, buyer, settings.recipient, quote.amount, new PublicKey(quote.reference));
+  const reference = new PublicKey(quote.reference);
+  const transaction = tokenTransfer(settings, recent, buyer, settings.recipient, quote.amount, reference);
+  if (quote.addOns) {
+    if (!settings.concierge) throw new Error("concierge_not_configured");
+    transaction.add(...transferInstructions(settings, buyer, settings.concierge, quote.addOns.amount, reference));
+  }
   transaction.partialSign(settings.signer);
   const raw = transaction.serialize({ requireAllSignatures: false, verifySignatures: true });
   const signature = bs58.encode(transaction.signatures.find(({ publicKey }) => publicKey.equals(settings.signer.publicKey))!.signature!);

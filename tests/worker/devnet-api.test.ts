@@ -23,7 +23,7 @@ test("order endpoint uses the published listing price and a bounded hold", async
   const order = await response.json() as Record<string, unknown>;
 
   assert.equal(response.status, 201);
-  assert.equal(order.amount, 5.4);
+  assert.equal(order.amount, 200);
   assert.equal(order.mint, mint.toBase58());
   assert.equal(order.recipient, recipient.publicKey.toBase58());
   assert.equal(order.feePayer, signer.publicKey.toBase58());
@@ -73,7 +73,7 @@ test("the escrow deposit and a host action sign only for the authorized browser 
   assert.ok(deposit.verifySignatures(false));
   assert.equal(deposit.instructions.length, 1);
   assert.ok(deposit.instructions[0].programId.equals(program));
-  assert.equal(deposit.instructions[0].data.readBigUInt64LE(33), 1_800_000n);
+  assert.equal(deposit.instructions[0].data.readBigUInt64LE(33), 66_666_667n);
 
   const path = `escrow/${order.id}`;
   const denied = await request(path, { action: "checkin", hostCapability: "02".repeat(32) });
@@ -203,7 +203,7 @@ test("the Solana Pay endpoint returns the same partially signed DUSD payment on 
   assert.equal(buyerSignature.signature, null);
   const transfer = decodeTransferCheckedInstruction(transaction.instructions[1], TOKEN_2022_PROGRAM_ID);
   assert.ok(transfer.keys.mint.pubkey.equals(mint));
-  assert.equal(transfer.data.amount, 1_800_000n);
+  assert.equal(transfer.data.amount, 66_666_667n);
   assert.equal(transaction.instructions[1].keys.at(-1)?.pubkey.toBase58(), reference);
 
   const retry = await post(`pay/${id}`, { account: buyer.publicKey.toBase58() });

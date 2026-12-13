@@ -5,6 +5,8 @@ export type ExpectedPayment = {
   units: number;
   starts: number;
   expires: number;
+  // Optional second transfer in the same transaction (add-ons to the concierge wallet).
+  addOn?: { destination: string; units: number };
 };
 
 export type PaymentProof = {
@@ -14,21 +16,25 @@ export type PaymentProof = {
   transfers: { destination: string; mint: string; reference: string; units: bigint }[];
 };
 
-export function matchesPayment(order: ExpectedPayment, proof: PaymentProof): boolean {
-  if (!proof.success || proof.time === null || proof.time < order.starts || proof.time > order.expires) {
-    return false;
-  }
-
-  const units = BigInt(order.units);
+function receives(order: ExpectedPayment, proof: PaymentProof, destination: string, amount: number) {
+  const units = BigInt(amount);
   const transfers = proof.transfers.filter((transfer) =>
-    transfer.destination === order.destination &&
+    transfer.destination === destination &&
     transfer.mint === order.mint &&
     transfer.reference === order.reference,
   );
   const credits = proof.credits.filter((credit) =>
-    credit.destination === order.destination && credit.mint === order.mint,
+    credit.destination === destination && credit.mint === order.mint,
   );
 
   return transfers.length === 1 && transfers[0].units === units &&
     credits.length === 1 && credits[0].delta === units;
+}
+
+export function matchesPayment(order: ExpectedPayment, proof: PaymentProof): boolean {
+  if (!proof.success || proof.time === null || proof.time < order.starts || proof.time > order.expires) {
+    return false;
+  }
+  return receives(order, proof, order.destination, order.units) &&
+    (!order.addOn || receives(order, proof, order.addOn.destination, order.addOn.units));
 }

@@ -7,10 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { CheckoutError, createReservation, type Reservation } from "@/features/checkout-service";
 import { DUSD_MAX_NIGHTS, getDevnetCheckoutConfig } from "@/features/devnet-checkout";
-import { stayTotal } from "@/features/dusd";
+import { addOnKrw, parseAddOns, type AddOnId, type PickupDetails } from "@/features/add-ons";
+import { checkoutUnits, DUSD_UNITS } from "@/features/dusd";
 import { useLanguage } from "@/features/language";
 import { type Listing, translateListing } from "@/features/listings";
-import { amount, dateRange, errorText, guestCount, nextDay, nightsBetween, nightsLabel, seoulDate } from "./format";
+import { AddOnsPicker } from "./add-ons-picker";
+import { amount, dateRange, errorText, guestCount, nextDay, nightsBetween, nightsLabel, seoulDate, won } from "./format";
 import { PaymentProgress, ProgressSteps } from "./payment-progress";
 import { SummaryCard } from "./price";
 import { ReceiptView } from "./receipt";
@@ -32,8 +34,13 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
   const departure = checkOut && checkOut > arrival ? checkOut : nextDay(arrival);
   const party = Math.max(1, Math.min(listing.guests, guests));
   const nights = nightsBetween(arrival, departure);
-  const total = stayTotal(listing.price, nights);
   const choice = useWalletChoice();
+  const [addOnIds, setAddOnIds] = useState<AddOnId[]>(["pickup"]);
+  const [pickup, setPickup] = useState<PickupDetails>({ flight: "", arrival: "", party, bags: party });
+  const addOns = parseAddOns({ ids: addOnIds, ...(addOnIds.includes("pickup") ? { pickup } : {}) }, listing.guests);
+  const stayKrw = listing.krw * nights;
+  const totalKrw = stayKrw + addOnKrw(addOnIds);
+  const total = checkoutUnits(stayKrw, addOnKrw(addOnIds)).total / DUSD_UNITS;
   const [method, setMethod] = useState<PayMethod>("wallet");
   const [paymentMode, setPaymentMode] = useState<"direct" | "escrow">("direct");
   const [escrowAvailable, setEscrowAvailable] = useState(false);
@@ -41,7 +48,12 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
   const [error, setError] = useState<unknown>();
   const [order, setOrder] = useState<Reservation>();
   const sending = useRef(false);
-  const ready = nights > 0 && nights <= DUSD_MAX_NIGHTS && (method === "qr" || Boolean(choice.activeWallet && choice.account));
+  const ready = nights > 0 && nights <= DUSD_MAX_NIGHTS && addOns !== "invalid" && (method === "qr" || Boolean(choice.activeWallet && choice.account));
+
+  function toggleAddOn(id: AddOnId) {
+    setAddOnIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+    setPaymentMode("direct");
+  }
 
   useEffect(() => {
     let active = true;
@@ -57,6 +69,10 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
 
   async function confirmAndPay() {
     if (sending.current) return;
+    if (addOns === "invalid") {
+      setError(new CheckoutError("픽업 정보를 확인해 주세요. 항공편 번호와 도착 시간이 필요해요.", "Check the pickup details. A flight number and arrival time are required."));
+      return;
+    }
     if (method === "wallet" && !(choice.activeWallet && choice.account)) {
       setError(new CheckoutError("결제할 지갑을 먼저 연결해 주세요.", "Connect a wallet to pay first."));
       return;
@@ -65,7 +81,7 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
     setError(undefined);
     setPhase("creating");
     try {
-      const reservation = order?.status === "pending" ? order : await createReservation({ listingId: listing.id, checkIn: arrival, checkOut: departure, guests: party }, language, paymentMode);
+      const reservation = order?.status === "pending" ? order : await createReservation({ listingId: listing.id, checkIn: arrival, checkOut: departure, guests: party, ...(addOns ? { addOns } : {}) }, language, addOns ? "direct" : paymentMode);
       setOrder(reservation);
       setPhase("progress");
     } catch (cause) {
@@ -113,7 +129,10 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
                     </div>
                   </section>
 
-                  {escrowAvailable ? (
+                  <AddOnsPicker selected={addOnIds} onToggle={toggleAddOn} pickup={pickup} onPickup={setPickup} maxParty={listing.guests} disabled={Boolean(order)} />
+                  {addOns === "invalid" ? <p className="-mt-4 text-sm text-muted-foreground">{text("항공편 번호와 도착 시간을 입력하면 결제할 수 있어요.", "Enter the flight number and arrival time to continue.")}</p> : null}
+
+                  {escrowAvailable && addOnIds.length === 0 ? (
                     <section className="grid gap-3" aria-labelledby="settlement-title">
                       <h2 id="settlement-title" className="text-xl font-bold">{text("결제 정산 방식", "Payment settlement")}</h2>
                       <div role="radiogroup" aria-labelledby="settlement-title" className="grid gap-3">
@@ -146,7 +165,7 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
                     {error ? <p role="alert" className="flex items-start gap-2 border border-destructive/40 bg-destructive/5 p-3 text-sm font-semibold text-destructive"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> {errorText(error, text)}</p> : null}
                     <p className="text-xs leading-relaxed text-muted-foreground">{text("아래 버튼을 누르면 위 내용과 숙소 이용 안내에 동의하는 것으로 봐요.", "By selecting the button below, you agree to the notes above and the house guide.")}</p>
                     <Button size="lg" variant="highlight" className="booking-cta h-14 w-full text-base md:w-auto md:justify-self-start md:px-10" disabled={!ready} onClick={() => { void confirmAndPay(); }}>
-                      <Lock aria-hidden="true" /> {text(`확인 및 결제 · ${amount(total)}`, `Confirm and pay · ${amount(total)}`)}
+                      <Lock aria-hidden="true" /> {text(`확인 및 결제 · ${won(totalKrw)} (${amount(total)})`, `Confirm and pay · ${won(totalKrw)} (${amount(total)})`)}
                     </Button>
                     {method === "wallet" && !choice.activeWallet ? <p className="text-sm text-muted-foreground">{text("결제하려면 위에서 지갑을 연결해 주세요.", "Connect a wallet above to pay.")}</p> : null}
                   </div>
@@ -154,7 +173,7 @@ export function CheckoutDialog({ listing, checkIn, checkOut, guests, onClose }: 
               )}
             </div>
             <aside className="md:order-2 md:sticky md:top-20 md:self-start" aria-label={text("예약 요약", "Booking summary")}>
-              <SummaryCard listing={listing} checkIn={arrival} checkOut={departure} guests={party} />
+              <SummaryCard listing={listing} checkIn={arrival} checkOut={departure} guests={party} addOns={addOnIds} />
             </aside>
           </div>
         )}

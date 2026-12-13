@@ -1,6 +1,7 @@
 import { PublicKey } from "@solana/web3.js";
 import { CheckoutError, ReservationError } from "./checkout-errors";
 import type { StaySelection } from "./checkout-service";
+import { ADD_ONS, type AddOnId } from "./add-ons";
 import { recentDevnetBlockhash } from "./solana";
 import { deriveEscrowAddress } from "../lib/escrow-instructions";
 
@@ -15,9 +16,11 @@ export type SponsoredOrder = {
   expiresAt: string;
   mode?: "direct" | "escrow";
   escrow?: { program: string; address: string };
+  // Add-ons paid in the same transaction, to the concierge wallet. `amount` above is the stay part only.
+  addOns?: { ids: AddOnId[]; amount: number; wallet: string };
 };
 
-export type DevnetCheckoutConfig = { mint: string; recipient: string; feePayer: string; escrowProgram?: string };
+export type DevnetCheckoutConfig = { mint: string; recipient: string; feePayer: string; escrowProgram?: string; concierge?: string };
 
 export const DUSD_MAX_NIGHTS = 30;
 const endpoint = "/api/devnet";
@@ -32,6 +35,7 @@ const errors = new Map<string, [string, string]>([
   ["payment_already_received", ["전송된 결제를 확인하는 중이에요.", "We're checking the payment you already submitted."]],
   ["sponsor_daily_limit", ["오늘의 수수료 대납 한도에 도달했어요.", "Today's sponsored-payment limit was reached."]],
   ["order_daily_limit", ["오늘의 데모 예약 한도에 도달했어요.", "Today's demo booking limit was reached."]],
+  ["add_ons_unavailable", ["지금은 부가서비스를 함께 결제할 수 없어요. 부가서비스를 빼고 다시 시도해 주세요.", "Add-ons can't be paid right now. Remove them and try again."]],
   ["insufficient_token_balance", ["DUSD 잔액이 부족해요. 상단의 DUSD 받기에서 토큰을 받은 뒤 다시 시도해 주세요.", "Your DUSD balance is too low. Use Get DUSD in the header, then try again."]],
 ]);
 
@@ -88,7 +92,16 @@ export function parseSponsoredOrder(value: unknown): SponsoredOrder | undefined 
   }
   if (mode === undefined && escrow) mode = "escrow";
   if ((mode === "escrow") !== Boolean(escrow)) return;
-  return { id, mint, recipient, feePayer, amount, payUrl: sameOriginPayUrl, createdAt, expiresAt, mode, escrow };
+  let addOns: SponsoredOrder["addOns"];
+  if (value.addOns !== undefined) {
+    const extra = value.addOns;
+    if (!isRecord(extra) || !Array.isArray(extra.ids) || extra.ids.length === 0 ||
+      extra.ids.some((item) => typeof item !== "string" || !ADD_ONS.some((addOn) => addOn.id === item)) ||
+      typeof extra.amount !== "number" || !Number.isFinite(extra.amount) || extra.amount <= 0 ||
+      !isPublicKey(extra.wallet) || [mint, recipient, feePayer].includes(extra.wallet) || escrow) return;
+    addOns = { ids: extra.ids as AddOnId[], amount: extra.amount, wallet: extra.wallet };
+  }
+  return { id, mint, recipient, feePayer, amount, payUrl: sameOriginPayUrl, createdAt, expiresAt, mode, escrow, ...(addOns ? { addOns } : {}) };
 }
 
 export function newOrderReference() {
@@ -131,16 +144,19 @@ export async function getDevnetCheckoutConfig(): Promise<DevnetCheckoutConfig> {
     !isPublicKey(config.recipient) || !isPublicKey(config.feePayer)) throw unavailablePaymentService();
 
   if (config.escrowProgram !== undefined && !isPublicKey(config.escrowProgram)) throw unavailablePaymentService();
+  if (config.concierge !== undefined && !isPublicKey(config.concierge)) throw unavailablePaymentService();
   return {
     mint: config.mint,
     recipient: config.recipient,
     feePayer: config.feePayer,
     escrowProgram: typeof config.escrowProgram === "string" ? config.escrowProgram : undefined,
+    concierge: typeof config.concierge === "string" ? config.concierge : undefined,
   };
 }
 
-export async function createSponsoredOrder(selection: StaySelection, reference: string, amount: number, mode: "direct" | "escrow" = "direct", hostCapabilityHash?: string) {
+export async function createSponsoredOrder(selection: StaySelection, reference: string, amount: number, mode: "direct" | "escrow" = "direct", hostCapabilityHash?: string, addOnAmount = 0) {
   const config = await getDevnetCheckoutConfig();
+  const addOnIds = selection.addOns?.ids ?? [];
   if (mode === "escrow" && (!config.escrowProgram || !hostCapabilityHash || !/^[a-f\d]{64}$/.test(hostCapabilityHash))) {
     throw unavailablePaymentService();
   }
@@ -153,7 +169,10 @@ export async function createSponsoredOrder(selection: StaySelection, reference: 
     order.feePayer !== config.feePayer || order.amount !== amount || Date.parse(order.expiresAt) <= Date.now() ||
     (mode === "escrow" && (order.mode !== "escrow" || order.escrow?.program !== config.escrowProgram)) ||
     (mode === "escrow" && (!config.escrowProgram || order.escrow?.address !== deriveEscrowAddress(new PublicKey(config.escrowProgram), new PublicKey(config.feePayer), new PublicKey(reference)).toBase58())) ||
-    (mode === "direct" && order.mode === "escrow")) {
+    (mode === "direct" && order.mode === "escrow") ||
+    (addOnIds.length > 0
+      ? !order.addOns || order.addOns.amount !== addOnAmount || order.addOns.wallet !== config.concierge || order.addOns.ids.join() !== addOnIds.join()
+      : order.addOns !== undefined)) {
     throw new CheckoutError("Devnet 결제 주문의 정보를 확인할 수 없어요.", "We couldn't verify the Devnet payment order.");
   }
   return order;

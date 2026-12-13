@@ -3,7 +3,8 @@ import { findBrowserPayment, verifySponsoredTransaction } from "./browser-paymen
 import { CheckoutError, ReservationError } from "./checkout-errors";
 import { createSponsoredOrder, DUSD_MAX_NIGHTS, getSponsoredTransaction, newOrderReference, parseSponsoredOrder, type SponsoredOrder } from "./devnet-checkout";
 import type { Language } from "./language";
-import { DUSD_UNITS, toUnits } from "./dusd";
+import { addOnKey, addOnKrw, parseAddOns, type AddOnSelection } from "./add-ons";
+import { checkoutUnits, DUSD_UNITS, toUnits } from "./dusd";
 import { listings } from "./listings";
 
 export { CheckoutError, ReservationError } from "./checkout-errors";
@@ -13,6 +14,7 @@ export type StaySelection = {
   checkIn: string;
   checkOut: string;
   guests: number;
+  addOns?: AddOnSelection;
 };
 
 export type Reservation = StaySelection & {
@@ -108,8 +110,8 @@ async function hashEscrowCapability(capability: string) {
 }
 
 function checkoutReference(selection: StaySelection, now: number, mode: "direct" | "escrow") {
-  const { listingId, checkIn, checkOut, guests } = selection;
-  const stay = JSON.stringify([listingId, checkIn, checkOut, guests]);
+  const { listingId, checkIn, checkOut, guests, addOns } = selection;
+  const stay = JSON.stringify([listingId, checkIn, checkOut, guests, addOnKey(addOns)]);
   const saved = readStorage(ORDER_DRAFT_KEY);
   if (saved) {
     try {
@@ -133,9 +135,10 @@ function getListing(id: unknown) {
 }
 
 function decodeBooking(payload: string): Booking {
-  const { id, listingId, checkIn, checkOut, guests, reference, units, createdAt, sponsored: savedOrder, escrowCapability } = parseRecord(payload);
+  const { id, listingId, checkIn, checkOut, guests, reference, units, createdAt, sponsored: savedOrder, escrowCapability, addOns: savedAddOns } = parseRecord(payload);
   const sponsored = parseSponsoredOrder(savedOrder);
   const listing = getListing(listingId);
+  const addOns = listing ? parseAddOns(savedAddOns, listing.guests) : "invalid";
   const arrival = dateValue(checkIn);
   const departure = dateValue(checkOut);
 
@@ -146,12 +149,17 @@ function decodeBooking(payload: string): Booking {
     typeof createdAt !== "number" || !Number.isSafeInteger(createdAt) ||
     createdAt < 0 || createdAt + HOLD_MS > 8_640_000_000_000_000 ||
     arrival < Math.floor((createdAt + SEOUL_OFFSET_MS) / DAY_MS) * DAY_MS ||
-    !sponsored || Date.parse(sponsored.createdAt) !== createdAt || sponsored.amount !== units / DUSD_UNITS ||
+    !sponsored || Date.parse(sponsored.createdAt) !== createdAt ||
+    addOns === "invalid" || Boolean(addOns) !== Boolean(sponsored.addOns) ||
+    toUnits(sponsored.amount) + toUnits(sponsored.addOns?.amount ?? 0) !== units ||
     (sponsored.mode === "escrow" && (typeof escrowCapability !== "string" || !/^[a-f\d]{64}$/.test(escrowCapability))) ||
     (sponsored.mode !== "escrow" && escrowCapability !== undefined)
   ) throw corruptRecord();
 
-  return { id, listingId: listing.id, checkIn, checkOut, guests, reference, units, createdAt, sponsored, escrowCapability: typeof escrowCapability === "string" ? escrowCapability : undefined };
+  return {
+    id, listingId: listing.id, checkIn, checkOut, guests, reference, units, createdAt, sponsored,
+    escrowCapability: typeof escrowCapability === "string" ? escrowCapability : undefined, ...(addOns ? { addOns } : {}),
+  };
 }
 
 function readBooking(id: string) {
@@ -248,11 +256,15 @@ function validateSelection(selection: StaySelection, now: number) {
   if (nights > DUSD_MAX_NIGHTS) {
     throw new ReservationError(`한 번에 최대 ${DUSD_MAX_NIGHTS}박을 예약할 수 있어요.`, `You can book up to ${DUSD_MAX_NIGHTS} nights at a time.`, 400);
   }
-  const units = toUnits(listing.price) * nights;
-  if (!Number.isSafeInteger(units) || units <= 0) {
+  const addOns = parseAddOns(selection.addOns, listing.guests);
+  if (addOns === "invalid") {
+    throw new ReservationError("부가서비스 정보를 확인해 주세요. 픽업은 항공편 번호와 도착 시간이 필요해요.", "Check your add-ons. A pickup needs a flight number and arrival time.", 400);
+  }
+  const units = checkoutUnits(listing.krw * nights, addOnKrw(addOns?.ids));
+  if (!Number.isSafeInteger(units.total) || units.stay <= 0) {
     throw new ReservationError("예약 금액을 계산할 수 없어요.", "We couldn't calculate the booking total.", 400);
   }
-  return units;
+  return { units, addOns };
 }
 
 async function withBookingLock<T>(action: () => T | Promise<T>): Promise<T> {
@@ -265,20 +277,28 @@ async function withBookingLock<T>(action: () => T | Promise<T>): Promise<T> {
 export async function createReservation(selection: StaySelection, _language: Language, mode: "direct" | "escrow" = "direct") {
   return withBookingLock(async () => {
     const now = Date.now();
-    const units = validateSelection(selection, now);
+    const { units: split, addOns } = validateSelection(selection, now);
+    const units = split.total;
     const { listingId, checkIn, checkOut, guests } = selection;
-    const overlaps = overlappingBookings(checkIn, checkOut, now).filter((order) => order.listingId === listingId);
+    let overlaps = overlappingBookings(checkIn, checkOut, now).filter((order) => order.listingId === listingId);
     const matching = overlaps.find((order) => order.status === "pending" && order.checkIn === checkIn && order.checkOut === checkOut && order.guests === guests);
-    if (matching?.sponsored && (matching.sponsored.mode === "escrow" ? "escrow" : "direct") === mode && overlaps.length === 1) return matching;
+    const sameMode = (matching?.sponsored.mode === "escrow" ? "escrow" : "direct") === mode;
+    if (matching?.sponsored && sameMode && addOnKey(matching.addOns) === addOnKey(addOns) && overlaps.length === 1) return matching;
+    // An unpaid hold for the same stay with different options is replaced instead of blocking the dates.
+    if (matching && overlaps.length === 1 && !matching.paymentObserved && !getSavedSignature(matching.id) && !isPaymentUncertain(matching.id)) {
+      storageOperation((storage) => storage.removeItem(BOOKING_KEY + matching.id));
+      overlaps = [];
+    }
     if (overlaps.length) {
       throw new ReservationError("이 브라우저에 날짜가 겹치는 예약이 있어요. 다른 날짜를 골라 주세요.", "This browser has a booking for overlapping dates. Choose different dates.", 409);
     }
 
     const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
-    const draft = checkoutReference(selection, now, mode);
+    const stay = { listingId, checkIn, checkOut, guests, ...(addOns ? { addOns } : {}) };
+    const draft = checkoutReference(stay, now, mode);
     const hostCapabilityHash = draft.escrowCapability ? await hashEscrowCapability(draft.escrowCapability) : undefined;
-    const sponsored = await createSponsoredOrder(selection, draft.reference, units / DUSD_UNITS, mode, hostCapabilityHash);
-    const booking = { id, listingId, checkIn, checkOut, guests, reference: draft.reference, units, createdAt: Date.parse(sponsored.createdAt), sponsored, escrowCapability: draft.escrowCapability };
+    const sponsored = await createSponsoredOrder(stay, draft.reference, split.stay / DUSD_UNITS, mode, hostCapabilityHash, split.addOns / DUSD_UNITS);
+    const booking = { ...stay, id, reference: draft.reference, units, createdAt: Date.parse(sponsored.createdAt), sponsored, escrowCapability: draft.escrowCapability };
     writeStorage(BOOKING_KEY + id, JSON.stringify(booking));
     storageOperation((storage) => storage.removeItem(ORDER_DRAFT_KEY));
     notifyPayment();

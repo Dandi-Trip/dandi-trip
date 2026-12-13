@@ -1,5 +1,6 @@
 import { PublicKey } from "@solana/web3.js";
-import { DUSD_UNITS, toUnits } from "../src/features/dusd";
+import { addOnKey, addOnKrw, parseAddOns, type AddOnId, type PickupDetails } from "../src/features/add-ons";
+import { checkoutUnits, DUSD_UNITS, toUnits } from "../src/features/dusd";
 import { listings } from "../src/features/listings";
 import type { DurableObjectState, Env } from "./bindings";
 import { buildSponsoredTransfer, connectDevnet, hasSuccessfulPayment, parsePublicKey, payerAta, relayedBlockhash, rememberRelayedBlockhash, type DevnetSettings } from "./devnet";
@@ -22,6 +23,7 @@ type Order = {
   guests: number;
   reference: string;
   amount: number;
+  addOns?: { ids: AddOnId[]; pickup?: PickupDetails; amount: number; wallet: string };
   createdAt: string;
   expiresAt: string;
   escrow?: EscrowOrder;
@@ -44,27 +46,36 @@ function dateNumber(value: unknown) {
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value ? time : NaN;
 }
 
-function orderAmount(listingId: unknown, checkIn: unknown, checkOut: unknown, guests: unknown) {
+// Prices the stay and any add-ons in KRW, then converts both to DUSD at the demo rate.
+function orderQuote(body: Record<string, unknown>) {
+  const { listingId, checkIn, checkOut, guests } = body;
   const listing = listings.find((item) => item.id === listingId);
   const arrival = dateNumber(checkIn);
   const departure = dateNumber(checkOut);
   if (!listing || !Number.isFinite(arrival) || !(departure > arrival) || departure - arrival > 30 * 86_400_000 ||
       typeof guests !== "number" || !Number.isInteger(guests) || guests < 1 || guests > listing.guests) return undefined;
-  const units = toUnits(listing.price) * ((departure - arrival) / 86_400_000);
-  return Number.isSafeInteger(units) && units > 0 ? units / DUSD_UNITS : undefined;
+  const addOns = parseAddOns(body.addOns, listing.guests);
+  if (addOns === "invalid") return undefined;
+  const nights = (departure - arrival) / 86_400_000;
+  const units = checkoutUnits(listing.krw * nights, addOnKrw(addOns?.ids));
+  if (!Number.isSafeInteger(units.total) || units.stay <= 0) return undefined;
+  return { amount: units.stay / DUSD_UNITS, addOns: addOns ? { ...addOns, amount: units.addOns / DUSD_UNITS } : undefined };
 }
 
 export async function createOrder(request: Request, settings: DevnetSettings, storage: DurableObjectState["storage"], program?: PublicKey) {
   const body = await readJson(request);
   if (!body) return fail("invalid_json", 400);
   await rememberRelayedBlockhash(storage, body);
-  const amount = orderAmount(body.listingId, body.checkIn, body.checkOut, body.guests);
+  const quote = orderQuote(body);
   const reference = parsePublicKey(body.reference, false);
-  if (amount === undefined || !reference) return fail("invalid_order", 400);
-  if (reference.equals(settings.mint) || reference.equals(settings.recipient) || reference.equals(settings.signer.publicKey)) {
+  if (quote === undefined || !reference) return fail("invalid_order", 400);
+  if ([settings.mint, settings.recipient, settings.signer.publicKey, settings.concierge].some((key) => key?.equals(reference))) {
     return fail("invalid_order", 400);
   }
   if (body.mode !== undefined && body.mode !== "direct" && body.mode !== "escrow") return fail("invalid_order", 400);
+  // Add-ons are paid in the same transaction as a direct stay payment; escrow holds the stay amount only.
+  if (quote.addOns && body.mode === "escrow") return fail("invalid_order", 400);
+  if (quote.addOns && !settings.concierge) return fail("add_ons_unavailable", 503);
   let escrow: EscrowOrder | undefined;
   if (body.mode === "escrow") {
     if (!program) return fail("escrow_unavailable", 503);
@@ -79,7 +90,8 @@ export async function createOrder(request: Request, settings: DevnetSettings, st
     checkOut: body.checkOut as string,
     guests: body.guests as number,
     reference: reference.toBase58(),
-    amount,
+    amount: quote.amount,
+    ...(quote.addOns && settings.concierge ? { addOns: { ...quote.addOns, wallet: settings.concierge.toBase58() } } : {}),
     createdAt: new Date(now).toISOString(),
     expiresAt: new Date(now + HOLD_MS).toISOString(),
     ...(escrow ? { escrow } : {}),
@@ -90,7 +102,7 @@ export async function createOrder(request: Request, settings: DevnetSettings, st
     if (existingId) {
       const existing = await tx.get<Order>(storageKey(existingId));
       if (existing && existing.listingId === order.listingId && existing.checkIn === order.checkIn &&
-          existing.checkOut === order.checkOut && existing.guests === order.guests &&
+          existing.checkOut === order.checkOut && existing.guests === order.guests && addOnKey(existing.addOns) === addOnKey(order.addOns) &&
           existing.escrow?.hostCapabilityHash === escrow?.hostCapabilityHash) return { order: existing };
       return { error: "reference_already_used" };
     }
@@ -112,6 +124,7 @@ export async function createOrder(request: Request, settings: DevnetSettings, st
     id: stored.id, mint: settings.mint.toBase58(), recipient: settings.recipient.toBase58(),
     feePayer: settings.signer.publicKey.toBase58(), amount: stored.amount, payUrl,
     createdAt: stored.createdAt, expiresAt: stored.expiresAt,
+    ...(stored.addOns ? { addOns: { ids: stored.addOns.ids, amount: stored.addOns.amount, wallet: stored.addOns.wallet } } : {}),
     ...(stored.escrow ? { mode: "escrow", escrow: { program: stored.escrow.program, address: stored.escrow.address } } : {}),
   }, stored.id === order.id ? 201 : 200);
 }
@@ -137,7 +150,7 @@ async function createPayment(request: Request, order: Order, settings: DevnetSet
   if (!body) return fail("invalid_json", 400);
   const account = parsePublicKey(body.account);
   if (!account) return fail("invalid_account", 400);
-  if (account.equals(settings.signer.publicKey) || account.equals(settings.recipient)) return fail("invalid_account", 400);
+  if ([settings.signer.publicKey, settings.recipient, settings.concierge].some((key) => key?.equals(account))) return fail("invalid_account", 400);
   if (Date.now() >= Date.parse(order.expiresAt)) return fail("order_expired", 409);
 
   const connection = await connectDevnet(env).catch(() => undefined);
@@ -173,7 +186,8 @@ async function createPayment(request: Request, order: Order, settings: DevnetSet
   const source = payerAta(settings.mint, account);
   if (connection) {
     const sourceBalance = await connection.getTokenAccountBalance(source).catch(() => undefined);
-    if (!sourceBalance || BigInt(sourceBalance.value.amount) < BigInt(toUnits(order.amount))) {
+    const due = toUnits(order.amount) + toUnits(order.addOns?.amount ?? 0);
+    if (!sourceBalance || BigInt(sourceBalance.value.amount) < BigInt(due)) {
       return fail("insufficient_token_balance", 422);
     }
   }

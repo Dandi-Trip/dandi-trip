@@ -20,7 +20,7 @@ import bs58 from "bs58";
 import { Buffer } from "buffer";
 import { ReservationError } from "./checkout-errors";
 import { matchesPayment, type ExpectedPayment, type PaymentProof } from "./payment-proof";
-import { DUSD_DECIMALS as DECIMALS, DUSD_UNITS } from "./dusd";
+import { DUSD_DECIMALS as DECIMALS, DUSD_UNITS, toUnits } from "./dusd";
 import { DEVNET_RPC } from "./solana";
 import { decodeEscrowState, deriveEscrowAddress, escrowDepositInstruction } from "../lib/escrow-instructions";
 
@@ -30,11 +30,17 @@ export type BrowserPaymentOrder = {
   total: number;
   createdAt: string;
   expiresAt: string;
-  sponsored: { mint: string; feePayer: string; mode?: "direct" | "escrow"; escrow?: { program: string; address: string } };
+  sponsored: {
+    mint: string; feePayer: string; mode?: "direct" | "escrow"; escrow?: { program: string; address: string };
+    addOns?: { amount: number; wallet: string };
+  };
 };
 
 type Payment = { signature: string; finalized: boolean };
-type PaymentIntent = ExpectedPayment & { program: PublicKey; feePayer: string; merchant: PublicKey; escrow?: { program: PublicKey; address: PublicKey } };
+type PaymentIntent = ExpectedPayment & {
+  program: PublicKey; feePayer: string; merchant: PublicKey; escrow?: { program: PublicKey; address: PublicKey };
+  addOnWallet?: PublicKey;
+};
 const CLOCK_SKEW_SECONDS = 30;
 const REFERENCE_RESULTS = 8;
 
@@ -78,10 +84,14 @@ function expectedPayment(order: BrowserPaymentOrder): PaymentIntent {
   const starts = Date.parse(order.createdAt);
   const expires = Date.parse(order.expiresAt);
   const scaled = order.total * DUSD_UNITS;
-  const units = Math.round(scaled);
-  const { mint, feePayer } = order.sponsored;
+  const total = Math.round(scaled);
+  const { mint, feePayer, addOns } = order.sponsored;
+  // The total covers both transfers; the stay transfer is what remains after the add-ons.
+  const addOnUnits = addOns ? toUnits(addOns.amount) : 0;
+  const units = total - addOnUnits;
   const program = TOKEN_2022_PROGRAM_ID;
-  if (Number.isFinite(starts) && expires > starts && Number.isSafeInteger(units) && units > 0 && Math.abs(units - scaled) < 0.000001) {
+  if (Number.isFinite(starts) && expires > starts && Number.isSafeInteger(total) && units > 0 && Math.abs(total - scaled) < 0.000001 &&
+    (!addOns || (addOnUnits > 0 && !order.sponsored.escrow))) {
     try {
       const reference = new PublicKey(order.reference);
       const sponsor = new PublicKey(feePayer);
@@ -97,6 +107,8 @@ function expectedPayment(order: BrowserPaymentOrder): PaymentIntent {
       } else if (order.sponsored?.escrow) {
         throw new Error("Unexpected escrow details");
       }
+      const addOnWallet = addOns ? new PublicKey(addOns.wallet) : undefined;
+      if (addOnWallet && (addOnWallet.equals(merchant) || addOnWallet.equals(sponsor))) throw new Error("Invalid add-on wallet");
       return {
         destination: getAssociatedTokenAddressSync(mintAddress, escrow?.address ?? merchant, Boolean(escrow), program).toBase58(),
         mint: mintAddress.toBase58(),
@@ -108,6 +120,10 @@ function expectedPayment(order: BrowserPaymentOrder): PaymentIntent {
         starts: Math.floor(starts / 1000) - CLOCK_SKEW_SECONDS,
         expires: Math.floor(expires / 1000),
         escrow,
+        ...(addOnWallet ? {
+          addOnWallet,
+          addOn: { destination: getAssociatedTokenAddressSync(mintAddress, addOnWallet, false, program).toBase58(), units: addOnUnits },
+        } : {}),
       };
     } catch {
       // Fall through for an invalid reference.
@@ -148,8 +164,9 @@ function readProof(transaction: VersionedTransactionResponse, expected: PaymentI
   if (keys.get(0)?.toBase58() !== expected.feePayer) return proof;
   for (const after of meta.postTokenBalances) {
     const address = keys.get(after.accountIndex)?.toBase58();
-    if (address !== expected.destination || after.mint !== expected.mint ||
-        after.uiTokenAmount.decimals !== DECIMALS || (after.owner && after.owner !== recipient) ||
+    const owner = address === expected.destination ? recipient : address === expected.addOn?.destination ? expected.addOnWallet?.toBase58() : undefined;
+    if (!address || !owner || after.mint !== expected.mint ||
+        after.uiTokenAmount.decimals !== DECIMALS || (after.owner && after.owner !== owner) ||
         (after.programId && after.programId !== expected.program.toBase58())) continue;
     const before = meta.preTokenBalances.find(({ accountIndex }) => accountIndex === after.accountIndex);
     if (before && before.mint !== after.mint) continue;
@@ -378,10 +395,21 @@ function buildPayment(expected: PaymentIntent, recipientAddress: string, payer: 
   const source = getAssociatedTokenAddressSync(mint, payer, false, expected.program);
   const transfer = createTransferCheckedInstruction(source, mint, destination, payer, expected.units, DECIMALS, [], expected.program);
   transfer.keys.push({ pubkey: new PublicKey(expected.reference), isSigner: false, isWritable: false });
-  return new Transaction({ feePayer: sponsor, recentBlockhash: blockhash }).add(
+  const transaction = new Transaction({ feePayer: sponsor, recentBlockhash: blockhash }).add(
     createAssociatedTokenAccountIdempotentInstruction(sponsor, destination, recipient, mint, expected.program),
     transfer,
   );
+  // Add-ons: a second transfer to the concierge wallet, in the same order the Worker builds it.
+  if (expected.addOn && expected.addOnWallet) {
+    const addOnDestination = new PublicKey(expected.addOn.destination);
+    const addOnTransfer = createTransferCheckedInstruction(source, mint, addOnDestination, payer, expected.addOn.units, DECIMALS, [], expected.program);
+    addOnTransfer.keys.push({ pubkey: new PublicKey(expected.reference), isSigner: false, isWritable: false });
+    transaction.add(
+      createAssociatedTokenAccountIdempotentInstruction(sponsor, addOnDestination, expected.addOnWallet, mint, expected.program),
+      addOnTransfer,
+    );
+  }
+  return transaction;
 }
 
 export function verifySponsoredTransaction(order: BrowserPaymentOrder, wallet: string, transaction: string) {

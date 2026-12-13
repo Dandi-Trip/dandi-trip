@@ -4,6 +4,8 @@ export interface Env {
   DANDI_DEVNET_MINT?: string;
   DANDI_ESCROW_PROGRAM_ID?: string;
   DANDI_DEVNET_RECIPIENT?: string;
+  // Public wallet that collects add-on (concierge) payments, separate from the stay payment.
+  DANDI_DEVNET_CONCIERGE?: string;
   DANDI_DEVNET_SIGNER_KEY?: string;
   DANDI_DEVNET_DEBUG?: string;
   DANDI_DEVNET_RPC_URL?: string;

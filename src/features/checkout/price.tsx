@@ -1,28 +1,38 @@
 "use client";
 
-// Price table and booking summary card, shared by the stay page and checkout.
+// Price table and booking summary card, shared by the stay page and checkout. Prices are in KRW and
+// paid in DUSD at the demo's fixed rate.
 import { CalendarDays, ShieldCheck, Sparkles, Users } from "lucide-react";
 import Image from "next/image";
-import { stayTotal } from "@/features/dusd";
+import { addOnKrw, getAddOn, type AddOnId } from "@/features/add-ons";
+import { checkoutUnits, DUSD_UNITS, KRW_PER_DUSD } from "@/features/dusd";
 import { useLanguage } from "@/features/language";
 import { type Listing, translateListing } from "@/features/listings";
-import { amount, dateRange, guestCount, nightsBetween, nightsLabel } from "./format";
+import { amount, dateRange, guestCount, nightsBetween, nightsLabel, won } from "./format";
 
-export function PriceDetails({ nightly, nights, className = "" }: { nightly: number; nights: number; className?: string }) {
+export function PriceDetails({ krw, nights, addOns = [], className = "" }: { krw: number; nights: number; addOns?: readonly AddOnId[]; className?: string }) {
   const { text } = useLanguage();
-  const subtotal = stayTotal(nightly, nights);
+  const stay = krw * nights;
+  const total = stay + addOnKrw(addOns);
+  const dusd = checkoutUnits(stay, addOnKrw(addOns)).total / DUSD_UNITS;
 
   return (
     <dl className={`grid gap-2 text-sm ${className}`}>
-      <div className="flex justify-between gap-3"><dt className="underline decoration-dotted underline-offset-4">{amount(nightly)} × {nightsLabel(nights, text)}</dt><dd className="tabular-nums">{amount(subtotal)}</dd></div>
-      <div className="flex justify-between gap-3"><dt>{text("게스트 서비스 수수료", "Guest service fee")}</dt><dd className="tabular-nums">{amount(0)}</dd></div>
-      <div className="flex justify-between gap-3"><dt>{text("네트워크 수수료", "Network fee")}</dt><dd className="text-right"><span className="tabular-nums">{amount(0)}</span> <span className="text-xs text-muted-foreground">{text("· 단디트립 부담", "· covered by Dandi Trip")}</span></dd></div>
-      <div className="mt-1 flex justify-between gap-3 border-t border-border pt-3 text-base font-bold"><dt>{text("총 합계", "Total")}</dt><dd className="tabular-nums">{amount(subtotal)}</dd></div>
+      <div className="flex justify-between gap-3"><dt className="underline decoration-dotted underline-offset-4">{won(krw)} × {nightsLabel(nights, text)}</dt><dd className="tabular-nums">{won(stay)}</dd></div>
+      {addOns.map((id) => {
+        const addOn = getAddOn(id);
+        return <div key={id} className="flex justify-between gap-3"><dt>{addOn.icon} {text(addOn.ko, addOn.en)}</dt><dd className="tabular-nums">{won(addOn.krw)}</dd></div>;
+      })}
+      <div className="flex justify-between gap-3"><dt>{text("게스트 플랫폼 수수료", "Guest platform fee")}</dt><dd className="tabular-nums">{won(0)}</dd></div>
+      <div className="flex justify-between gap-3"><dt>{text("네트워크 수수료", "Network fee")}</dt><dd className="text-right"><span className="tabular-nums">{won(0)}</span> <span className="text-xs text-muted-foreground">{text("· 단디트립 부담", "· covered by Dandi Trip")}</span></dd></div>
+      <div className="mt-1 flex justify-between gap-3 border-t border-border pt-3 text-base font-bold"><dt>{text("총 결제금액", "Total")}</dt><dd className="tabular-nums">{won(total)}</dd></div>
+      <div className="flex justify-between gap-3 text-sm font-semibold text-primary"><dt>{text("Solana Pay 결제", "Pay with Solana Pay")}</dt><dd className="tabular-nums">{amount(dusd)}</dd></div>
+      <p className="text-xs text-muted-foreground">{text(`시연용 고정환율 1 DUSD = ${KRW_PER_DUSD.toLocaleString("ko-KR")}원`, `Demo fixed rate: 1 DUSD = ₩${KRW_PER_DUSD.toLocaleString("en-US")}`)}</p>
     </dl>
   );
 }
 
-export function SummaryCard({ listing, checkIn, checkOut, guests }: { listing: Listing; checkIn: string; checkOut: string; guests: number }) {
+export function SummaryCard({ listing, checkIn, checkOut, guests, addOns = [] }: { listing: Listing; checkIn: string; checkOut: string; guests: number; addOns?: readonly AddOnId[] }) {
   const { language, text } = useLanguage();
   const display = translateListing(listing, language);
   const nights = nightsBetween(checkIn, checkOut);
@@ -43,9 +53,9 @@ export function SummaryCard({ listing, checkIn, checkOut, guests }: { listing: L
       </div>
       <div className="grid gap-3 border-t border-border pt-4">
         <h3 className="font-bold">{text("요금 세부정보", "Price details")}</h3>
-        <PriceDetails nightly={listing.price} nights={nights} />
+        <PriceDetails krw={listing.krw} nights={nights} addOns={addOns} />
       </div>
-      <p className="flex items-center gap-2 bg-secondary px-3 py-2 text-xs font-semibold text-secondary-foreground"><ShieldCheck className="size-4 shrink-0" aria-hidden="true" /> {text("블록체인에서 결제가 확정되는 즉시 예약이 확정돼요", "Your booking is confirmed as soon as the payment is final on Solana")}</p>
+      <p className="flex items-center gap-2 bg-secondary px-3 py-2 text-xs font-semibold text-secondary-foreground"><ShieldCheck className="size-4 shrink-0" aria-hidden="true" /> {text("숙박비와 부가서비스를 한 번의 Solana 거래로 결제해요", "Your stay and add-ons are paid in one Solana transaction")}</p>
     </div>
   );
 }
