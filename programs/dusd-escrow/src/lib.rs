@@ -4,12 +4,15 @@ use solana_program::{
     entrypoint::ProgramResult,
     program::{invoke, invoke_signed},
     program_error::ProgramError,
-    program_pack::Pack,
     pubkey::Pubkey,
     system_instruction,
     sysvar::{rent::Rent, Sysvar},
 };
-use spl_token_2022::{extension::StateWithExtensions, instruction as token_ix, state::Mint};
+use spl_token_2022::{
+    extension::StateWithExtensions,
+    instruction as token_ix,
+    state::{Account, Mint},
+};
 
 pub const STATE_VERSION: u8 = 1;
 pub const STATUS_FUNDED: u8 = 0;
@@ -537,9 +540,9 @@ fn transfer_from_vault<'a>(
 }
 fn vault_amount(vault: &AccountInfo) -> Result<u64, ProgramError> {
     let data = vault.try_borrow_data()?;
-    let account = spl_token_2022::state::Account::unpack(&data)
+    let account = StateWithExtensions::<Account>::unpack(&data)
         .map_err(|_| ProgramError::InvalidAccountData)?;
-    Ok(account.amount)
+    Ok(account.base.amount)
 }
 fn close_vault_if_empty<'a>(
     e: &Escrow,
@@ -569,6 +572,54 @@ fn close_vault_if_empty<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use solana_program::program_option::COption;
+    use spl_token_2022::{
+        extension::{
+            immutable_owner::ImmutableOwner, BaseStateWithExtensionsMut, ExtensionType,
+            StateWithExtensionsMut,
+        },
+        state::{Account, AccountState},
+    };
+
+    #[test]
+    fn vault_amount_reads_token_2022_ata_with_immutable_owner() {
+        let size =
+            ExtensionType::try_calculate_account_len::<Account>(&[ExtensionType::ImmutableOwner])
+                .unwrap();
+        let mut data = vec![0; size];
+        {
+            let mut token =
+                StateWithExtensionsMut::<Account>::unpack_uninitialized(&mut data).unwrap();
+            token.base = Account {
+                mint: Pubkey::new_unique(),
+                owner: Pubkey::new_unique(),
+                amount: 42,
+                delegate: COption::None,
+                state: AccountState::Initialized,
+                is_native: COption::None,
+                delegated_amount: 0,
+                close_authority: COption::None,
+            };
+            token.init_extension::<ImmutableOwner>(true).unwrap();
+            token.init_account_type().unwrap();
+            token.pack_base();
+        }
+        let key = Pubkey::new_unique();
+        let owner = spl_token_2022::id();
+        let mut lamports = 1;
+        let info = AccountInfo::new(
+            &key,
+            false,
+            true,
+            &mut lamports,
+            &mut data,
+            &owner,
+            false,
+            0,
+        );
+        assert_eq!(vault_amount(&info).unwrap(), 42);
+    }
+
     #[test]
     fn state_roundtrip_and_offsets() {
         let e = Escrow {
