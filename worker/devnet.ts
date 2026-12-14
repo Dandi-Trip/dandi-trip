@@ -98,6 +98,23 @@ function parseBlockhash(value: Record<string, unknown> | undefined): Blockhash |
   return { blockhash, lastValidBlockHeight: height };
 }
 
+// A Helius API key works on every cluster. When the secret holds another Helius URL (e.g. Mainnet),
+// also try the same key on the Devnet host. The genesis check below still rejects any non-Devnet cluster.
+function heliusDevnetFallback(raw?: string) {
+  if (!raw) return undefined;
+  try {
+    const url = new URL(raw);
+    const key = url.searchParams.get("api-key");
+    if (!key || url.hostname === "devnet.helius-rpc.com") return undefined;
+    if (!/(^|\.)helius-rpc\.com$|(^|\.)helius\.xyz$/.test(url.hostname)) return undefined;
+    const devnet = new URL("https://devnet.helius-rpc.com/");
+    devnet.searchParams.set("api-key", key);
+    return devnet.toString();
+  } catch {
+    return undefined;
+  }
+}
+
 export async function connectDevnet(env: Env) {
   // Log only the configured provider, never the URL or its API key.
   let configuredProvider = "not_configured";
@@ -106,7 +123,7 @@ export async function connectDevnet(env: Env) {
       const configuredUrl = new URL(env.DANDI_DEVNET_RPC_URL);
       configuredProvider = configuredUrl.hostname === "devnet.helius-rpc.com"
         ? (configuredUrl.searchParams.has("api-key") ? "helius_devnet_key_present" : "helius_devnet_key_missing")
-        : "other_provider";
+        : (heliusDevnetFallback(env.DANDI_DEVNET_RPC_URL) ? "helius_other_cluster_key_present" : "other_provider");
     } catch {
       configuredProvider = "invalid_url";
     }
@@ -117,7 +134,7 @@ export async function connectDevnet(env: Env) {
   // Validate every fallback against the Devnet genesis hash before using it.
   const endpoints = env.DANDI_DEVNET_DEBUG === "true" && env.DANDI_DEVNET_RPC_URL
     ? [env.DANDI_DEVNET_RPC_URL]
-    : [...new Set([env.DANDI_DEVNET_RPC_URL, DEVNET_RPC, "https://api.devnet.solana.com"].filter((endpoint): endpoint is string => Boolean(endpoint)))];
+    : [...new Set([heliusDevnetFallback(env.DANDI_DEVNET_RPC_URL), env.DANDI_DEVNET_RPC_URL, DEVNET_RPC, "https://api.devnet.solana.com"].filter((endpoint): endpoint is string => Boolean(endpoint)))];
   const connections = endpoints.map(async (endpoint) => {
     const url = new URL(endpoint);
     const localDebugEndpoint = env.DANDI_DEVNET_DEBUG === "true" && url.protocol === "http:" &&
